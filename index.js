@@ -25,7 +25,7 @@ const cors = require('cors');
 const helmet = require('helmet');
 const morgan = require('morgan');
 const rateLimit = require('express-rate-limit');
-const { sequelize, PdfDocument, AutoBlogRun } = require('./models');
+const { sequelize, PdfDocument, AutoBlogRun, ExperimentEvent } = require('./models');
 const { testConnection, getDatabaseInfo } = require('./config/database');
 const { buildOriginMatcher } = require('./utils/originMatcher');
 const { seedPdfsIfEmpty } = require('./scripts/seed_cloudinary_pdfs');
@@ -271,7 +271,8 @@ app.use((req, res, next) => {
     '/api/leads/save-direct',
     '/api/leads/track-returning',
     '/api/leads/verify-otp',
-    '/api/analytics/track'
+    '/api/analytics/track',
+    '/api/analytics/ab-event'
   ].includes(req.path);
 
   // DELETE/PUT/POST endpoints for updates/leads are protected by CORS preflight and verifyToken (JWT).
@@ -521,6 +522,9 @@ const startServer = async () => {
       await sequelize.query(`ALTER TABLE AppUsers ADD COLUMN ${column} ${definition}`).catch(() => { });
     }
     await sequelize.sync({ alter: shouldAlterSchema });
+    if (ExperimentEvent?.sync) {
+      await ExperimentEvent.sync();
+    }
     console.log(`[DB] Tables synced successfully (Alter: ${shouldAlterSchema}).`);
   } catch (err) {
     console.error('[DB] ❌ Failed to sync tables:', err.message);

@@ -1,9 +1,176 @@
 const express = require('express');
 const router = express.Router();
-const { Lead, Update, PdfDocument, sequelize } = require('../models');
+const rateLimit = require('express-rate-limit');
+const { z } = require('zod');
+const { Lead, Update, PdfDocument, ExperimentEvent, sequelize } = require('../models');
 const { verifyToken } = require('./auth');
 const { Op } = require('sequelize');
 const ExcelJS = require('exceljs');
+const { computeAbSignificance } = require('../utils/abStats');
+const { cleanText, cleanPathFragment } = require('../utils/sanitize');
+
+const abEventLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 120,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many experiment events.' }
+});
+
+const abEventSchema = z.object({
+  experiment_name: z.string().trim().min(1).max(80).regex(/^[a-z0-9_]+$/i),
+  variant: z.enum(['A', 'B']),
+  event_type: z.enum(['exposure', 'conversion']),
+  traffic_segment: z.enum(['organic', 'paid', 'social', 'direct']).optional().default('direct'),
+  goal_name: z.string().trim().max(80).optional().default(''),
+  page_path: z.string().trim().max(160).optional().default(''),
+  visitor_key: z.string().trim().max(80).optional().default(''),
+});
+
+const EXPERIMENT_REGISTRY = [
+  {
+    name: 'hero_cta_copy_v1',
+    title: 'Homepage Hero CTA Copy',
+    page: '/',
+    variantALabel: 'Control (A): "Consult Land Advisor"',
+    variantBLabel: 'Variation (B): "Get Free TP1–TP6 Price Map"',
+    goal: 'Site Visit / Advisor Lead Submission',
+  },
+  {
+    name: 'landing_form_friction_v1',
+    title: 'PPC Landing Page Form Friction',
+    page: '/landing',
+    variantALabel: 'Control (A): 4-Field Qualification Form',
+    variantBLabel: 'Variation (B): 2-Field Friction-Reduced Form',
+    goal: 'Verified Landing Lead Submission',
+  },
+];
+
+// POST A/B experiment exposure or conversion event (Public, deduplicated)
+router.post('/ab-event', abEventLimiter, async (req, res) => {
+  try {
+    const parsed = abEventSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Invalid experiment payload.' });
+    }
+
+    const { experiment_name, variant, event_type, traffic_segment, goal_name, page_path, visitor_key } = parsed.data;
+    const safeVisitorKey = cleanText(visitor_key, 80);
+
+    if (safeVisitorKey) {
+      const existing = await ExperimentEvent.findOne({
+        where: {
+          experiment_name,
+          event_type,
+          visitor_key: safeVisitorKey,
+        },
+        attributes: ['id']
+      });
+      if (existing) {
+        return res.status(200).json({ ok: true, deduplicated: true });
+      }
+    }
+
+    await ExperimentEvent.create({
+      experiment_name,
+      variant,
+      event_type,
+      traffic_segment,
+      goal_name: cleanText(goal_name, 80) || null,
+      page_path: cleanPathFragment(page_path, 160) || null,
+      visitor_key: safeVisitorKey || null,
+    });
+
+    return res.status(201).json({ ok: true });
+  } catch (err) {
+    console.error('[Analytics AB Event] Error:', err.message);
+    return res.status(500).json({ error: 'Failed to record experiment event.' });
+  }
+});
+
+// GET aggregated A/B test results with Z-test significance & traffic segmentation (Admin)
+router.get('/ab-results', verifyToken, async (req, res) => {
+  try {
+    const rows = await ExperimentEvent.findAll({
+      attributes: [
+        'experiment_name',
+        'variant',
+        'event_type',
+        'traffic_segment',
+        [sequelize.fn('COUNT', sequelize.col('id')), 'count']
+      ],
+      group: ['experiment_name', 'variant', 'event_type', 'traffic_segment'],
+      raw: true
+    });
+
+    const buckets = new Map();
+    const ensureBucket = (name) => {
+      if (!buckets.has(name)) {
+        buckets.set(name, {
+          overall: { A: { exposure: 0, conversion: 0 }, B: { exposure: 0, conversion: 0 } },
+          segments: {
+            paid: { A: { exposure: 0, conversion: 0 }, B: { exposure: 0, conversion: 0 } },
+            organic: { A: { exposure: 0, conversion: 0 }, B: { exposure: 0, conversion: 0 } },
+            social: { A: { exposure: 0, conversion: 0 }, B: { exposure: 0, conversion: 0 } },
+            direct: { A: { exposure: 0, conversion: 0 }, B: { exposure: 0, conversion: 0 } },
+          }
+        });
+      }
+      return buckets.get(name);
+    };
+
+    for (const exp of EXPERIMENT_REGISTRY) {
+      ensureBucket(exp.name);
+    }
+
+    for (const row of rows) {
+      const expName = row.experiment_name;
+      const variant = row.variant === 'B' ? 'B' : 'A';
+      const eventType = row.event_type === 'conversion' ? 'conversion' : 'exposure';
+      const segment = ['paid', 'organic', 'social', 'direct'].includes(row.traffic_segment) ? row.traffic_segment : 'direct';
+      const count = Number.parseInt(row.count || 0, 10) || 0;
+
+      const bucket = ensureBucket(expName);
+      bucket.overall[variant][eventType] += count;
+      bucket.segments[segment][variant][eventType] += count;
+    }
+
+    const registryMap = new Map(EXPERIMENT_REGISTRY.map((e) => [e.name, e]));
+    const experiments = Array.from(buckets.entries()).map(([name, bucket]) => {
+      const meta = registryMap.get(name) || {
+        name,
+        title: name,
+        page: '/',
+        variantALabel: 'Control (A)',
+        variantBLabel: 'Variation (B)',
+        goal: 'Conversion',
+      };
+
+      const overall = computeAbSignificance(
+        bucket.overall.A.exposure,
+        bucket.overall.A.conversion,
+        bucket.overall.B.exposure,
+        bucket.overall.B.conversion
+      );
+
+      const segments = Object.entries(bucket.segments).map(([segment, data]) => ({
+        segment,
+        ...computeAbSignificance(data.A.exposure, data.A.conversion, data.B.exposure, data.B.conversion, 30),
+      }));
+
+      return {
+        ...meta,
+        overall,
+        segments,
+      };
+    });
+
+    return res.json({ success: true, experiments });
+  } catch (err) {
+    console.error('[Analytics AB Results] Error:', err);
+    return res.status(500).json({ error: 'Failed to load A/B experiment results.' });
+  }
+});
 
 // POST dummy track route to stop 404s
 router.post('/track', (req, res) => {

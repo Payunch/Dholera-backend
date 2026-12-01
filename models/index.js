@@ -17,6 +17,7 @@ const AppUser = require('./AppUser');
 const PasswordResetOtp = require('./PasswordResetOtp');
 const AutoBlogRun = require('./AutoBlogRun');
 const Comment = require('./Comment');
+const ExperimentEvent = require('./ExperimentEvent');
 
 // Define Relationships
 Lead.hasMany(PdfView, { foreignKey: 'lead_id' });
@@ -74,4 +75,5 @@ module.exports = {
   ,PasswordResetOtp
   ,AutoBlogRun
   ,Comment
+  ,ExperimentEvent
 };
