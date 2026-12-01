@@ -25,7 +25,7 @@ const cors = require('cors');
 const helmet = require('helmet');
 const morgan = require('morgan');
 const rateLimit = require('express-rate-limit');
-const { sequelize, PdfDocument, AutoBlogRun, ExperimentEvent } = require('./models');
+const { sequelize, PdfDocument, AutoBlogRun, ExperimentEvent, EmailUnsubscribe, EmailCampaign, EmailSendLog } = require('./models');
 const { testConnection, getDatabaseInfo } = require('./config/database');
 const { buildOriginMatcher } = require('./utils/originMatcher');
 const { seedPdfsIfEmpty } = require('./scripts/seed_cloudinary_pdfs');
@@ -364,6 +364,7 @@ app.use('/api/leads', require('./routes/leads'));
 app.use('/api/updates', require('./routes/updates'));
 app.use('/api/content/updates', require('./routes/updates'));
 app.use('/api/analytics', require('./routes/analytics'));
+app.use('/api/email-marketing', require('./routes/emailMarketing'));
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/user-auth', require('./routes/userAuth'));
 app.use('/api/pdf', require('./routes/pdf'));
@@ -524,6 +525,9 @@ const startServer = async () => {
     await sequelize.sync({ alter: shouldAlterSchema });
     if (ExperimentEvent?.sync) {
       await ExperimentEvent.sync();
+    }
+    for (const model of [EmailUnsubscribe, EmailCampaign, EmailSendLog]) {
+      if (model?.sync) await model.sync();
     }
     console.log(`[DB] Tables synced successfully (Alter: ${shouldAlterSchema}).`);
   } catch (err) {
