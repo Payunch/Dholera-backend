@@ -1,7 +1,7 @@
 const crypto = require('crypto');
 const cheerio = require('cheerio');
 const { Op } = require('sequelize');
-const { Lead, Comment, AppUser, EmailUnsubscribe, EmailCampaign, EmailSendLog } = require('../models');
+const { Lead, AppUser, EmailUnsubscribe, EmailCampaign, EmailSendLog } = require('../models');
 const { cleanEmail, cleanHtml, cleanText } = require('../utils/sanitize');
 
 let Resend = null;
@@ -35,19 +35,12 @@ function verifyUnsubscribeToken(token = '') {
 }
 
 /**
- * Aggregates deduplicated, valid, non-unsubscribed email contacts across Leads, Comments, and AppUsers.
+ * Aggregates deduplicated, valid, non-unsubscribed email contacts across Leads and AppUsers.
  */
 async function getAudienceRecipients(segment = 'all') {
-  const [leads, comments, appUsers, unsubs] = await Promise.all([
+  const [leads, appUsers, unsubs] = await Promise.all([
     (segment === 'all' || segment === 'leads')
       ? Lead.findAll({ attributes: ['name', 'email', 'source', 'createdAt'], where: { email: { [Op.ne]: null } }, raw: true })
-      : [],
-    (segment === 'all' || segment === 'comments')
-      ? Comment.findAll({
-          attributes: ['author_name', 'author_email', 'createdAt'],
-          where: { author_email: { [Op.ne]: null }, status: { [Op.notIn]: ['spam', 'rejected'] } },
-          raw: true
-        })
       : [],
     (segment === 'all' || segment === 'app_users')
       ? AppUser.findAll({ attributes: ['name', 'email', 'createdAt'], where: { email: { [Op.ne]: null } }, raw: true })
@@ -71,7 +64,6 @@ async function getAudienceRecipients(segment = 'all') {
   };
 
   for (const l of leads) addContact(l.email, l.name, 'lead');
-  for (const c of comments) addContact(c.author_email, c.author_name, 'comment');
   for (const u of appUsers) addContact(u.email, u.name, 'app_user');
 
   return {
@@ -81,10 +73,9 @@ async function getAudienceRecipients(segment = 'all') {
 }
 
 async function getAudienceSummary() {
-  const [allData, leadsData, commentsData, usersData] = await Promise.all([
+  const [allData, leadsData, usersData] = await Promise.all([
     getAudienceRecipients('all'),
     getAudienceRecipients('leads'),
-    getAudienceRecipients('comments'),
     getAudienceRecipients('app_users'),
   ]);
 
@@ -92,7 +83,6 @@ async function getAudienceSummary() {
     counts: {
       all: allData.recipients.length,
       leads: leadsData.recipients.length,
-      comments: commentsData.recipients.length,
       app_users: usersData.recipients.length,
       unsubscribed: allData.unsubscribedCount,
     },

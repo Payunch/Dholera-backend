@@ -28,7 +28,7 @@ const sendCampaignSchema = z.object({
   subject: z.string().trim().min(1).max(200),
   previewText: z.string().trim().max(255).optional().default(''),
   bodyHtml: z.string().trim().min(1).max(45000),
-  segment: z.enum(['all', 'leads', 'comments', 'app_users']).optional().default('all'),
+  segment: z.enum(['all', 'leads', 'app_users']).optional().default('all'),
   utmCampaign: z.string().trim().max(120).optional().default('dholera_newsletter'),
 });
 
