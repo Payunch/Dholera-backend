@@ -172,7 +172,7 @@ const NOV_JOURNEY_GU = {
   <li><strong>27–30 નવેમ્બર:</strong> લિથોગ્રાફી ફાઉન્ડેશન, 45 મિનિટ એક્સપ્રેસવે કનેક્ટિવિટી અને કલેક્ટર NA રજિસ્ટ્રેશન કેમ્પથી ડિસેમ્બર પહેલાં જ ભાવમાં મજબૂતી.</li>
 </ul>
 
-<p>વધુ રોકાણ વિશ્લેષણ માટે અમારી <a href="/investment-guide">ધોલેરા ઇન્વેસ્ટમેન્ટ ગાઇડ</a> અને <a href="/projects">વેરિફાઇડ પ્રોજેક્ટ્સ</a> જુઓ. <a href="https://dicdl.gujarat.gov.in" target="_blank" rel="noopener noreferrer">DICDL</a> અને <a href="https://dholera.gujarat.gov.in" target="_blank" rel="noopener noreferrer">DSIRDA</a> ના નિયમો અનુસાર હંમેશા NA અને F-Form ચકાસીને જ રોકાણ કરો.</p>
+<p>વધુ રોકાણ વિશ્લેષણ માટે અમારી <a href="/investment-guide">ધોલેરા ઇન્વેસ્ટમેન્ટ ગાઇડ</a> અને <a href="/projects">વેરિફાઇડ પ્રોજેક્ટ્સ</a> જુઓ. <a href="https://dholera.gujarat.gov.in" target="_blank" rel="noopener noreferrer">DICDL</a> અને <a href="https://dholera.gujarat.gov.in" target="_blank" rel="noopener noreferrer">DSIRDA</a> ના નિયમો અનુસાર હંમેશા NA અને F-Form ચકાસીને જ રોકાણ કરો.</p>
 
 <div class="my-8 p-6 bg-slate-900 text-white rounded-2xl border border-amber-500/40 shadow-xl">
   <h3 class="text-2xl font-bold text-white mb-2">નરેશ ગોહેલ (+91 82004 48270) — ડાયરેક્ટ ધોલેરા એડવાઇઝરી</h3>
@@ -204,7 +204,7 @@ const NOV_JOURNEY_HI = {
   <li><strong>27–30 नवंबर:</strong> क्लीनरूम टूलिंग कैलिब्रेशन, 45 मिनट एक्सप्रेसवे कनेक्टिविटी और कलेक्टर NA कैंप से दिसंबर से पहले दामों में मजबूती।</li>
 </ul>
 
-<p>संपूर्ण रिटर्न विश्लेषण के लिए हमारी <a href="/investment-guide">धोलेरा इन्वेस्टमेंट गाइड</a> और <a href="/projects">वेरिफाइड प्रोजेक्ट्स</a> देखें। <a href="https://dicdl.gujarat.gov.in" target="_blank" rel="noopener noreferrer">DICDL</a> और <a href="https://dholera.gujarat.gov.in" target="_blank" rel="noopener noreferrer">DSIRDA</a> के अनुसार हमेशा NA और F-Form की पुष्टि करें।</p>
+<p>संपूर्ण रिटर्न विश्लेषण के लिए हमारी <a href="/investment-guide">धोलेरा इन्वेस्टमेंट गाइड</a> और <a href="/projects">वेरिफाइड प्रोजेक्ट्स</a> देखें। <a href="https://dholera.gujarat.gov.in" target="_blank" rel="noopener noreferrer">DICDL</a> और <a href="https://dholera.gujarat.gov.in" target="_blank" rel="noopener noreferrer">DSIRDA</a> के अनुसार हमेशा NA और F-Form की पुष्टि करें।</p>
 
 <div class="my-8 p-6 bg-slate-900 text-white rounded-2xl border border-amber-500/40 shadow-xl">
   <h3 class="text-2xl font-bold text-white mb-2">नरेश गोहेल (+91 82004 48270) — डायरेक्ट धोलेरा एडवाइजरी</h3>

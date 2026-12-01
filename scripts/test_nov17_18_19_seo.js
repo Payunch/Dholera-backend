@@ -71,7 +71,7 @@ const nov17Blog = {
 <p>Semiconductor manufacturing is an anchor industry of unprecedented strategic scale. A single commercial fabrication facility requires hundreds of specialized ancillary suppliers operating within a tight 15-to-30 minute logistical perimeter. The ongoing <strong>dholera tata fab land surge 2026</strong> is propelled by three key industrial catalysts that have permanently transformed regional property economics:</p>
 <ul>
   <li><strong>Cleanroom Framing Completion:</strong> Structural fabrication of cleanroom bays A and B is fully anchored, with mechanical, electrical, and plumbing (MEP) contractors actively laying vibration-isolated foundation plinths.</li>
-  <li><strong>Ancillary Component Influx:</strong> Pure gas suppliers, specialized chemical handlers, and silicon wafer packaging firms have finalized land leases with the Dholera Industrial City Development Limited (<a href="https://dicdl.gujarat.gov.in" target="_blank" rel="noopener noreferrer">DICDL</a>).</li>
+  <li><strong>Ancillary Component Influx:</strong> Pure gas suppliers, specialized chemical handlers, and silicon wafer packaging firms have finalized land leases with the Dholera Industrial City Development Limited (<a href="https://dholera.gujarat.gov.in" target="_blank" rel="noopener noreferrer">DICDL</a>).</li>
   <li><strong>TP2 Dedicated Utility Trunking:</strong> Underground 400kV high-voltage lines, dual redundant industrial water connections, and optical fiber ducts are 100% operational in the Activation Zone fronting the central spine.</li>
 </ul>
 
@@ -269,7 +269,7 @@ const nov18Blog = {
 <ol>
   <li><strong>Check Right of Way (RoW) Setbacks:</strong> Verify that the plot boundaries respect the mandatory NHAI 40-to-60 meter greenbelt buffer along the expressway service road before building plans are drawn. This ensures legal compliance and prevents road-widening notices.</li>
   <li><strong>Authenticate Final Plot (FP) Status:</strong> Purchase exclusively Final Plots sanctioned under DSIRDA's official master plan (<a href="https://dholera.gujarat.gov.in" target="_blank" rel="noopener noreferrer">DSIRDA</a>). Avoid unpooled survey agricultural land with disputed title claims or co-sharer encumbrances.</li>
-  <li><strong>Inspect Utility Connection Feasibility:</strong> Confirm that the plot has direct connectivity to subterranean utility conduits laid by <a href="https://dicdl.gujarat.gov.in" target="_blank" rel="noopener noreferrer">DICDL</a>. Explore our curated catalog of <a href="/projects">approved Dholera projects</a> for verified highway plots.</li>
+  <li><strong>Inspect Utility Connection Feasibility:</strong> Confirm that the plot has direct connectivity to subterranean utility conduits laid by <a href="https://dholera.gujarat.gov.in" target="_blank" rel="noopener noreferrer">DICDL</a>. Explore our curated catalog of <a href="/projects">approved Dholera projects</a> for verified highway plots.</li>
   <li><strong>Verify Non-Agricultural (NA) Category:</strong> Ensure the land has secured commercial Collector NA status rather than generic industrial or residential permissions, allowing immediate high-FSI architectural submissions without procedural delays.</li>
 </ol>
 

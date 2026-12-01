@@ -153,7 +153,7 @@ const article2_content = `
 <p>Never purchase land based solely on digital representations. Conduct a physical on-site visit to ensure the plot possesses concrete DSIRDA corner demarcation pillars, accurate road access matching the TP layout, and unhindered connectivity to trunk services. Schedule your on-site inspection through our <a href="/investment-guide">Dholera Land Investment Guide</a>.</p>
 
 <h3>7. Sub-Registrar Registration & E-Challan Stamping</h3>
-<p>Ensure the sale deed is executed directly at the Sub-Registrar Office in Dholera with payment of standard Gujarat Stamp Duty (4.9%) and Registration Fee (1.0%). Never agree to cash transactions or informal power-of-attorney transfers. Cross-check registered project options across <a href="/projects">Verified Dholera Real Estate Projects</a> and review official industrial planning updates on the <a href="https://dicdl.gujarat.gov.in" target="_blank" rel="noopener noreferrer">DICDL Government Portal</a>.</p>
+<p>Ensure the sale deed is executed directly at the Sub-Registrar Office in Dholera with payment of standard Gujarat Stamp Duty (4.9%) and Registration Fee (1.0%). Never agree to cash transactions or informal power-of-attorney transfers. Cross-check registered project options across <a href="/projects">Verified Dholera Real Estate Projects</a> and review official industrial planning updates on the <a href="https://dholera.gujarat.gov.in" target="_blank" rel="noopener noreferrer">DICDL Government Portal</a>.</p>
 
 <h2>Critical Red Flags to Avoid When Buying Dholera Land</h2>
 <ul>

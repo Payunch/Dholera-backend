@@ -315,7 +315,7 @@ Transit to and from Dholera International Airport is engineered with zero commut
 </ol>
 
 <p>
-For verified regulatory data and official aviation zoning maps, investors can consult the <a href="https://dholera.gujarat.gov.in" target="_blank" rel="noopener noreferrer"><strong>Official Dholera SIR Authority Portal (DSIRDA)</strong></a> and the <a href="https://dicdl.gujarat.gov.in" target="_blank" rel="noopener noreferrer"><strong>DICDL Airport Governance Board</strong></a>. You can inspect exact plot boundaries using our verified <a href="/tp-maps"><strong>Town Planning Maps</strong></a> and calculate developmental scrutiny charges with the <a href="/clearance-engine"><strong>Clearance Engine</strong></a>.
+For verified regulatory data and official aviation zoning maps, investors can consult the <a href="https://dholera.gujarat.gov.in" target="_blank" rel="noopener noreferrer"><strong>Official Dholera SIR Authority Portal (DSIRDA)</strong></a> and the <a href="https://dholera.gujarat.gov.in" target="_blank" rel="noopener noreferrer"><strong>DICDL Airport Governance Board</strong></a>. You can inspect exact plot boundaries using our verified <a href="/tp-maps"><strong>Town Planning Maps</strong></a> and calculate developmental scrutiny charges with the <a href="/clearance-engine"><strong>Clearance Engine</strong></a>.
 </p>
 
 <h2>5. Frequently Asked Questions (FAQ)</h2>

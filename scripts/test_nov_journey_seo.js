@@ -98,7 +98,7 @@ const novJourneyBlog = {
 </figure>
 
 <h2>Phase 3 & 4 (15–30 Nov): Semiconductor Fab, Expressway & Airport News Surge</h2>
-<p>Immediately after Labh Pacham, the second half of <strong>dholera november 2026</strong> shifted from festive emotion to hard industrial execution under Dholera Industrial City Development Limited (<a href="https://dicdl.gujarat.gov.in" target="_blank" rel="noopener noreferrer">DICDL</a>). Every week from November 15 to November 30 delivered concrete infrastructure validation:</p>
+<p>Immediately after Labh Pacham, the second half of <strong>dholera november 2026</strong> shifted from festive emotion to hard industrial execution under Dholera Industrial City Development Limited (<a href="https://dholera.gujarat.gov.in" target="_blank" rel="noopener noreferrer">DICDL</a>). Every week from November 15 to November 30 delivered concrete infrastructure validation:</p>
 <ul>
   <li><strong>15–17 November (TP2 Semiconductor Ecosystem Surge):</strong> Momentum built rapidly around the ₹91,526-crore Tata Electronics semiconductor fab and its 66-hectare SEZ ecosystem, tightening industrial ancillary land supply in TP2.</li>
   <li><strong>18–23 November (Ahmedabad–Dholera Expressway 45-Minute Link):</strong> High-speed corridor trial checks and NHAI safety audits confirmed seamless 6-lane access between Sardar Patel Ring Road (Ahmedabad) and Dholera SIR in roughly 40–45 minutes.</li>
