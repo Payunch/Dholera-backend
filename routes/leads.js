@@ -41,12 +41,19 @@ const onboardRateLimiter = rateLimit({
   message: { error: 'Too many onboarding attempts. Please try again after 15 minutes.' }
 });
 
+const trackReturningLimiter = rateLimit({
+  ...limitConfig('LEAD_TRACK_LIMIT', 15 * 60 * 1000, 120),
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many tracking requests. Please slow down.' }
+});
+
 router.get('/', verifyToken, leadsController.getLeads);
 router.get('/check-visitor/:fingerprint', leadsController.checkVisitor);
 router.post('/onboard', onboardRateLimiter, requestBody(onboardLeadSchema), leadsController.onboardLead);
 router.post('/verify-otp', otpLimiter, requestBody(verifyOtpSchema), leadsController.verifyOtp);
-router.post('/save-direct', requestBody(onboardLeadSchema), leadsController.saveDirect);
-router.post('/track-returning', requestBody(trackReturningSchema), leadsController.trackReturning);
+router.post('/save-direct', onboardRateLimiter, requestBody(onboardLeadSchema), leadsController.saveDirect);
+router.post('/track-returning', trackReturningLimiter, requestBody(trackReturningSchema), leadsController.trackReturning);
 router.get('/verify-token', leadsController.verifyLeadToken);
 router.patch('/profile', requestBody(updateProfileSchema), leadsController.updateProfile);
 router.get('/export', verifyToken, leadsController.exportLeads);

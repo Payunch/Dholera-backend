@@ -55,16 +55,44 @@ const io = new Server(server, {
 // Attach io to app so routes can access it
 app.set('io', io);
 
+function parseCookieHeader(cookieHeader = '') {
+  const cookies = {};
+  for (const part of String(cookieHeader || '').split(';')) {
+    const idx = part.indexOf('=');
+    if (idx <= 0) continue;
+    const key = part.slice(0, idx).trim();
+    const val = part.slice(idx + 1).trim();
+    if (key) {
+      try { cookies[key] = decodeURIComponent(val); } catch (_) { cookies[key] = val; }
+    }
+  }
+  return cookies;
+}
+
 io.on('connection', (socket) => {
   socket.on('join_lead', (leadToken) => {
-    socket.join(`lead_${leadToken}`);
+    if (typeof leadToken !== 'string' || !leadToken.trim()) return;
+    socket.join(`lead_${leadToken.trim()}`);
     console.log(`[Socket] Lead joined channel: lead_${leadToken.substring(0, 8)}...`);
   });
 
   socket.on('join_admin', () => {
-    // Note: in a real app, verify admin session before joining admin channel
-    socket.join('admin_alerts');
-    console.log('[Socket] Admin joined alert channel');
+    try {
+      const cookies = parseCookieHeader(socket.handshake?.headers?.cookie);
+      const authHeader = socket.handshake?.headers?.authorization || '';
+      const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+      const token = socket.handshake?.auth?.token || bearerToken || cookies.admin_access_token;
+      if (!token) {
+        socket.emit('admin_auth_error', { error: 'Unauthorized' });
+        return;
+      }
+      verifyAccessToken(token);
+      socket.join('admin_alerts');
+      console.log('[Socket] Verified admin joined alert channel');
+    } catch (err) {
+      console.warn('[Socket] Rejected unauthenticated join_admin attempt');
+      socket.emit('admin_auth_error', { error: 'Unauthorized' });
+    }
   });
 });
 
@@ -246,11 +274,9 @@ app.use((req, res, next) => {
     '/api/analytics/track'
   ].includes(req.path);
 
-  // DELETE/PUT/POST endpoints for updates are protected by CORS preflight and verifyToken (JWT).
-  // We only bypass csurf here if the request explicitly uses a Bearer token (cross-domain integration).
+  // DELETE/PUT/POST endpoints for updates/leads are protected by CORS preflight and verifyToken (JWT).
+  // We only bypass csurf here if the request explicitly uses a valid Bearer token (cross-domain integration).
   // If it relies on ambient session cookies, CSRF protection MUST be enforced.
-  const isSafeDelete = req.method === 'DELETE' && req.path.startsWith('/api/leads/');
-
   const hasBearerToken = req.headers.authorization && req.headers.authorization.startsWith('Bearer ');
   let isBearerValid = false;
   if (hasBearerToken) {
@@ -259,6 +285,7 @@ app.use((req, res, next) => {
       isBearerValid = true;
     } catch (e) { }
   }
+  const isSafeDelete = req.method === 'DELETE' && req.path.startsWith('/api/leads/') && isBearerValid;
   const isSafeUpdateMutation = (req.method === 'PUT' || req.method === 'POST' || req.method === 'DELETE') && req.path.startsWith('/api/updates') && isBearerValid;
 
   const isPublicMutation = isPublicPath || isSafeDelete || isSafeUpdateMutation;
@@ -458,6 +485,17 @@ const startServer = async () => {
     try { await sequelize.query('ALTER TABLE Updates ADD COLUMN content_hi TEXT;'); } catch (e) { }
     console.log('[DB] Running robust schema patches for SQLite...');
     await sequelize.query("ALTER TABLE Leads ADD COLUMN utm_source VARCHAR(255) DEFAULT 'organic'").catch(() => { });
+    const leadAttributionColumns = [
+      ['utm_medium', 'VARCHAR(120)'],
+      ['utm_campaign', 'VARCHAR(160)'],
+      ['utm_content', 'VARCHAR(160)'],
+      ['utm_term', 'VARCHAR(160)'],
+      ['gclid', 'VARCHAR(255)'],
+      ['first_touch_source', 'VARCHAR(120)'],
+    ];
+    for (const [column, definition] of leadAttributionColumns) {
+      await sequelize.query(`ALTER TABLE Leads ADD COLUMN ${column} ${definition}`).catch(() => { });
+    }
     await sequelize.query("ALTER TABLE Leads ADD COLUMN score INTEGER DEFAULT 0").catch(() => { });
     await sequelize.query("ALTER TABLE Updates ADD COLUMN isApproved BOOLEAN DEFAULT 0").catch(() => { });
     await sequelize.query("ALTER TABLE Updates ADD COLUMN isExclusive BOOLEAN DEFAULT 0").catch(() => { });

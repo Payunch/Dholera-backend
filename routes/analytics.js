@@ -242,33 +242,51 @@ router.get('/detailed', verifyToken, async (req, res) => {
   }
 });
 
-// GET campaign analytics based on UTM source (Admin)
+// GET campaign analytics based on full UTM attribution (Admin)
 router.get('/campaigns', verifyToken, async (req, res) => {
   try {
     const leads = await Lead.findAll({
       attributes: [
         'utm_source',
+        'utm_medium',
+        'utm_campaign',
+        'first_touch_source',
         [sequelize.fn('COUNT', sequelize.col('id')), 'totalVisitors'],
         [sequelize.fn('SUM', sequelize.literal("CASE WHEN verified = 1 THEN 1 ELSE 0 END")), 'verifiedLeads']
       ],
-      group: ['utm_source'],
+      group: ['utm_source', 'utm_medium', 'utm_campaign', 'first_touch_source'],
       order: [[sequelize.literal('totalVisitors'), 'DESC']]
     });
 
+    const firstTouchCounts = {};
     const campaigns = leads.map(lead => {
       const total = parseInt(lead.get('totalVisitors') || 0, 10);
       const verified = parseInt(lead.get('verifiedLeads') || 0, 10);
       const conversionRate = total > 0 ? ((verified / total) * 100).toFixed(1) : 0;
-      
+      const source = lead.utm_source || 'organic';
+      const medium = lead.utm_medium || 'none';
+      const campaignName = lead.utm_campaign || '';
+      const firstTouch = lead.first_touch_source || source;
+
+      firstTouchCounts[firstTouch] = (firstTouchCounts[firstTouch] || 0) + total;
+
       return {
-        campaign: lead.utm_source || 'organic',
+        campaign: campaignName ? `${source} / ${medium} (${campaignName})` : source,
+        utm_source: source,
+        utm_medium: medium,
+        utm_campaign: campaignName,
+        first_touch_source: firstTouch,
         visitors: total,
         verifiedLeads: verified,
         conversionRate: parseFloat(conversionRate)
       };
     });
 
-    res.json({ success: true, campaigns });
+    const firstTouchAttribution = Object.entries(firstTouchCounts)
+      .map(([source, count]) => ({ source, count }))
+      .sort((a, b) => b.count - a.count);
+
+    res.json({ success: true, campaigns, firstTouchAttribution });
   } catch (err) {
     console.error('[Analytics Campaigns] Error:', err);
     res.status(500).json({ error: 'Failed to generate campaign analytics' });

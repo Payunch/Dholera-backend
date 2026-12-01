@@ -1,3 +1,5 @@
+const cheerio = require('cheerio');
+
 const cleanText = (value, maxLen = 255) => {
   if (value === undefined || value === null) return '';
   return String(value)
@@ -9,28 +11,55 @@ const cleanText = (value, maxLen = 255) => {
     .slice(0, maxLen);
 };
 
+const DANGEROUS_HTML_TAGS = 'script, style, iframe, object, embed, applet, svg, math, form, input, button, textarea, select, base, meta, link';
+const SAFE_URL_PROTOCOLS = /^(?:https?:|mailto:|tel:|\/|#)/i;
+
+/**
+ * Parses HTML with Cheerio to strip unsafe elements, inline event handlers,
+ * and dangerous URI schemes without relying on fragile regex matching alone.
+ */
 const cleanHtml = (value, maxLen = 50000) => {
   if (value === undefined || value === null) return '';
-  let str = String(value)
+  const raw = String(value)
     // Strip null bytes and dangerous control chars BUT preserve \n, \r, \t
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
     .trim();
 
-  // Strip dangerous tags completely including their inner content
-  str = str.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '');
-  str = str.replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, '');
-  str = str.replace(/<iframe\b[^<]*(?:(?!<\/iframe>)<[^<]*)*<\/iframe>/gi, '');
-  str = str.replace(/<object\b[^<]*(?:(?!<\/object>)<[^<]*)*<\/object>/gi, '');
-  str = str.replace(/<embed\b[^>]*>/gi, '');
-  str = str.replace(/<applet\b[^>]*>/gi, '');
+  if (!raw) return '';
 
-  // Strip all inline event handlers (onerror=, onclick=, onload=, etc.)
-  str = str.replace(/\s+on[a-zA-Z]+\s*=\s*(?:'[^']*'|"[^"]*"|[^\s>]+)/gi, '');
+  const $ = cheerio.load(raw, { decodeEntities: false }, false);
+  $(DANGEROUS_HTML_TAGS).remove();
 
-  // Strip javascript: and vbscript: URIs in attributes
-  str = str.replace(/(href|src|action)\s*=\s*['"]?\s*(?:javascript|vbscript|data\s*:\s*text\/html):/gi, '$1="about:blank');
+  $('*').each((_, el) => {
+    const attribs = el.attribs || {};
+    for (const attrName of Object.keys(attribs)) {
+      const lower = attrName.toLowerCase();
+      const val = String(attribs[attrName] || '').trim();
 
-  return str.slice(0, maxLen);
+      // Strip all inline event handlers and unsafe attributes
+      if (lower.startsWith('on') || lower === 'srcdoc' || lower === 'formaction') {
+        $(el).removeAttr(attrName);
+        continue;
+      }
+
+      // Sanitize style attributes against CSS script execution
+      if (lower === 'style' && /(?:expression\s*\(|javascript:|vbscript:|behavior\s*:)/i.test(val)) {
+        $(el).removeAttr(attrName);
+        continue;
+      }
+
+      // Sanitize URL attributes against javascript:/vbscript:/data:text/html
+      if (lower === 'href' || lower === 'src' || lower === 'action' || lower === 'xlink:href') {
+        const collapsed = val.replace(/[\s\u0000-\u001F]+/g, '');
+        const isSafeDataImage = lower === 'src' && /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,/i.test(collapsed);
+        if (collapsed && !SAFE_URL_PROTOCOLS.test(collapsed) && !isSafeDataImage) {
+          $(el).attr(attrName, 'about:blank');
+        }
+      }
+    }
+  });
+
+  return $.html().slice(0, maxLen);
 };
 
 const cleanEmail = (value) => {

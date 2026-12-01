@@ -117,6 +117,30 @@ const Lead = sequelize.define('Lead', {
     type: DataTypes.STRING,
     allowNull: true,
     defaultValue: 'organic'
+  },
+  utm_medium: {
+    type: DataTypes.STRING,
+    allowNull: true
+  },
+  utm_campaign: {
+    type: DataTypes.STRING,
+    allowNull: true
+  },
+  utm_content: {
+    type: DataTypes.STRING,
+    allowNull: true
+  },
+  utm_term: {
+    type: DataTypes.STRING,
+    allowNull: true
+  },
+  gclid: {
+    type: DataTypes.STRING,
+    allowNull: true
+  },
+  first_touch_source: {
+    type: DataTypes.STRING,
+    allowNull: true
   }
 });
 

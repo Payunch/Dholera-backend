@@ -32,12 +32,24 @@ const resetPasswordSchema = z.object({
 const leadNameSchema = z.string().trim().min(1, 'Name is required.').max(120);
 const leadPhoneSchema = z.string().trim().regex(/^(?:\+?91)?[6-9]\d{9}$/, 'Enter a valid mobile number.');
 
+const attributionFields = {
+  utm_source: z.string().trim().max(80).optional().default(''),
+  utm_medium: z.string().trim().max(120).optional().default(''),
+  utm_campaign: z.string().trim().max(160).optional().default(''),
+  utm_content: z.string().trim().max(160).optional().default(''),
+  utm_term: z.string().trim().max(160).optional().default(''),
+  gclid: z.string().trim().max(255).optional().default(''),
+  first_touch_source: z.string().trim().max(120).optional().default(''),
+};
+
 const onboardLeadSchema = z.object({
   name: leadNameSchema.optional(),
   phone: leadPhoneSchema,
+  source: z.string().trim().max(80).optional().default(''),
   browserFingerprint: z.string().trim().max(120).optional().default(''),
   sessionId: z.string().trim().max(100).optional().default(''),
   preferred_language: z.string().trim().max(5).optional().default('en'),
+  ...attributionFields,
 });
 
 const verifyOtpSchema = z.object({
@@ -47,7 +59,7 @@ const verifyOtpSchema = z.object({
   browserFingerprint: z.string().trim().max(120).optional().default(''),
   sessionId: z.string().trim().max(100).optional().default(''),
   preferred_language: z.string().trim().max(5).optional().default('en'),
-  utm_source: z.string().trim().max(80).optional().default(''),
+  ...attributionFields,
 });
 
 const trackReturningSchema = z.object({
@@ -62,10 +74,13 @@ const updateProfileSchema = z.object({
 const createLeadSchema = z.object({
   name: leadNameSchema,
   source: z.string().trim().max(80).optional().default(''),
-  utm_source: z.string().trim().max(80).optional().default('organic'),
+  email: z.string().trim().max(255).optional().default(''),
+  notes: z.string().trim().max(2000).optional().default(''),
   sessionId: z.string().trim().max(100).optional().default(''),
   phone: leadPhoneSchema,
   preferred_language: z.string().trim().max(5).optional().default('en'),
+  ...attributionFields,
+  utm_source: z.string().trim().max(80).optional().default('organic'),
 });
 
 const requestBody = (schema) => (req, res, next) => {

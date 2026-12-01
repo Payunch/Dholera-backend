@@ -220,13 +220,26 @@ exports.checkVisitor = async (req, res) => {
  */
 // onboardRateLimiter removed
 
+const extractAttribution = (body = {}, defaultUtmSource = '') => ({
+  utm_source: cleanText(body?.utm_source, 80) || defaultUtmSource,
+  utm_medium: cleanText(body?.utm_medium, 120) || null,
+  utm_campaign: cleanText(body?.utm_campaign, 160) || null,
+  utm_content: cleanText(body?.utm_content, 160) || null,
+  utm_term: cleanText(body?.utm_term, 160) || null,
+  gclid: cleanText(body?.gclid, 255) || null,
+  first_touch_source: cleanText(body?.first_touch_source, 120) || null,
+});
+
+// POST Onboard Lead (Public)
 exports.onboardLead = async (req, res) => {
   try {
     const name = cleanText(req.body?.name, 120) || 'Verified Visitor';
     const phone = cleanText(req.body?.phone, 20);
+    const source = cleanText(req.body?.source, 80) || 'Quick Onboard';
     const browserFingerprint = cleanText(req.body?.browserFingerprint, 120);
     const sessionId = cleanText(req.body?.sessionId, 100);
     const preferred_language = cleanText(req.body?.preferred_language, 5) || 'en';
+    const attribution = extractAttribution(req.body, 'organic');
 
     if (!phone) {
       return res.status(400).json({ error: 'Phone Number is required' });
@@ -250,7 +263,14 @@ exports.onboardLead = async (req, res) => {
         name: name || lead.name, 
         browserFingerprint: browserFingerprint || lead.browserFingerprint,
         verified: true,
-        preferred_language: preferred_language || lead.preferred_language
+        preferred_language: preferred_language || lead.preferred_language,
+        ...(attribution.utm_source && attribution.utm_source !== 'organic' && { utm_source: attribution.utm_source }),
+        ...(attribution.utm_medium && { utm_medium: attribution.utm_medium }),
+        ...(attribution.utm_campaign && { utm_campaign: attribution.utm_campaign }),
+        ...(attribution.utm_content && { utm_content: attribution.utm_content }),
+        ...(attribution.utm_term && { utm_term: attribution.utm_term }),
+        ...(attribution.gclid && { gclid: attribution.gclid }),
+        ...(!lead.first_touch_source && attribution.first_touch_source && { first_touch_source: attribution.first_touch_source }),
       });
     } else {
       const leadToken = `LT_${crypto.randomBytes(16).toString('hex')}`;
@@ -260,8 +280,10 @@ exports.onboardLead = async (req, res) => {
         lead_token: leadToken,
         browserFingerprint,
         verified: true,
-        source: 'Quick Onboard',
-        preferred_language
+        source,
+        preferred_language,
+        ...attribution,
+        first_touch_source: attribution.first_touch_source || attribution.utm_source,
       });
     }
 
@@ -327,7 +349,8 @@ exports.verifyOtp = async (req, res) => {
     const browserFingerprint = cleanText(req.body?.browserFingerprint, 120);
     const sessionId = cleanText(req.body?.sessionId, 100);
     const preferred_language = cleanText(req.body?.preferred_language, 5) || 'en';
-    const utm_source = cleanText(req.body?.utm_source, 80);
+    const attribution = extractAttribution(req.body, 'organic');
+    const utm_source = attribution.utm_source;
 
     if (!phone) {
       return res.status(400).json({ error: 'Phone number is required' });
@@ -376,7 +399,13 @@ exports.verifyOtp = async (req, res) => {
         browserFingerprint: browserFingerprint || lead.browserFingerprint,
         verified: true,
         preferred_language: preferred_language || lead.preferred_language,
-        ...(utm_source && utm_source !== 'organic' && { utm_source })
+        ...(utm_source && utm_source !== 'organic' && { utm_source }),
+        ...(attribution.utm_medium && { utm_medium: attribution.utm_medium }),
+        ...(attribution.utm_campaign && { utm_campaign: attribution.utm_campaign }),
+        ...(attribution.utm_content && { utm_content: attribution.utm_content }),
+        ...(attribution.utm_term && { utm_term: attribution.utm_term }),
+        ...(attribution.gclid && { gclid: attribution.gclid }),
+        ...(!lead.first_touch_source && attribution.first_touch_source && { first_touch_source: attribution.first_touch_source }),
       });
     } else {
       const leadToken = `LT_${crypto.randomBytes(16).toString('hex')}`;
@@ -391,7 +420,9 @@ exports.verifyOtp = async (req, res) => {
         verified: true,
         source: 'OTP Onboard',
         preferred_language,
+        ...attribution,
         utm_source: utm_source || 'organic',
+        first_touch_source: attribution.first_touch_source || utm_source || 'organic',
         score
       });
     }
@@ -700,7 +731,10 @@ exports.createLead = async (req, res) => {
   try {
     const name = cleanText(req.body?.name, 120);
     const source = cleanText(req.body?.source, 80);
-    const utm_source = cleanText(req.body?.utm_source, 80) || 'organic';
+    const email = cleanEmail(req.body?.email);
+    const notes = cleanText(req.body?.notes, 2000);
+    const attribution = extractAttribution(req.body, 'organic');
+    const utm_source = attribution.utm_source;
     const sessionId = cleanText(req.body?.sessionId, 100);
     const phone = cleanText(req.body?.phone, 20);
     const preferred_language = cleanText(req.body?.preferred_language, 5) || 'en';
@@ -734,8 +768,11 @@ exports.createLead = async (req, res) => {
     const lead = await Lead.create({
       name,
       phone: localPhone,
+      ...(email && { email }),
+      ...(notes && { notes }),
       source: source || 'Website',
-      utm_source,
+      ...attribution,
+      first_touch_source: attribution.first_touch_source || utm_source,
       score,
       timeSpent,
       visited_pages: visitedPages,
