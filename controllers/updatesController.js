@@ -127,6 +127,7 @@ exports.getUpdates = async (req, res) => {
             original_title: update.title,
             original_slug: update.slug,
             title: translatedTitle,
+            seoTitle: translatedTitle,
             content: translatedContent,
             lang: targetLang
           };
@@ -176,6 +177,7 @@ exports.getUpdateById = async (req, res) => {
           original_title: originalObj.title,
           original_slug: originalObj.slug,
           title: translatedTitle,
+          seoTitle: translatedTitle,
           content: translatedContent,
           lang: targetLang
         };
