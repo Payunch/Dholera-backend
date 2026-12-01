@@ -48,8 +48,15 @@ const trackReturningLimiter = rateLimit({
   message: { error: 'Too many tracking requests. Please slow down.' }
 });
 
+const checkVisitorLimiter = rateLimit({
+  ...limitConfig('LEAD_CHECK_VISITOR_LIMIT', 15 * 60 * 1000, 30),
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many visitor check requests. Please try again later.' }
+});
+
 router.get('/', verifyToken, leadsController.getLeads);
-router.get('/check-visitor/:fingerprint', leadsController.checkVisitor);
+router.get('/check-visitor/:fingerprint', checkVisitorLimiter, leadsController.checkVisitor);
 router.post('/onboard', onboardRateLimiter, requestBody(onboardLeadSchema), leadsController.onboardLead);
 router.post('/verify-otp', otpLimiter, requestBody(verifyOtpSchema), leadsController.verifyOtp);
 router.post('/save-direct', onboardRateLimiter, requestBody(onboardLeadSchema), leadsController.saveDirect);

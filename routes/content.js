@@ -3,10 +3,15 @@ const router = express.Router();
 const { Project, TpMap, Portal } = require('../models');
 const { verifyToken } = require('./auth');
 
+const publicCache = (req, res, next) => {
+  res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+  next();
+};
+
 // --- PROJECTS ---
 
 // GET all projects
-router.get('/projects', async (req, res) => {
+router.get('/projects', publicCache, async (req, res) => {
   try {
     const projects = await Project.findAll({ order: [['createdAt', 'DESC']] });
     res.json(projects);
@@ -16,7 +21,7 @@ router.get('/projects', async (req, res) => {
 });
 
 // GET single project by slug
-router.get('/projects/:slug', async (req, res) => {
+router.get('/projects/:slug', publicCache, async (req, res) => {
   try {
     const project = await Project.findOne({ where: { slug: req.params.slug } });
     if (!project) return res.status(404).json({ error: 'Project not found' });
@@ -63,7 +68,7 @@ router.delete('/projects/:id', verifyToken, async (req, res) => {
 // --- TP MAPS ---
 
 // GET all TP Maps
-router.get('/tp-maps', async (req, res) => {
+router.get('/tp-maps', publicCache, async (req, res) => {
   try {
     const maps = await TpMap.findAll({ order: [['tp_id', 'ASC']] });
     res.json(maps);
@@ -109,7 +114,7 @@ router.delete('/tp-maps/:id', verifyToken, async (req, res) => {
 // --- PORTALS ---
 
 // GET all Portals
-router.get('/portals', async (req, res) => {
+router.get('/portals', publicCache, async (req, res) => {
   try {
     const portals = await Portal.findAll({ order: [['id', 'ASC']] });
     res.json(portals);

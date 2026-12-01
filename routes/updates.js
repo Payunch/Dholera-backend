@@ -29,8 +29,13 @@ router.get('/migrate-db-now', verifyToken, updatesController.migrateDbNow);
 // TEMPORARY FIX ROUTE FOR LIVE SERVER
 router.get('/fix-live', verifyToken, updatesController.fixLiveServer);
 
+const publicCache = (req, res, next) => {
+  res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+  next();
+};
+
 // Public feed: only published and approved updates.
-router.get('/', updatesController.getUpdates);
+router.get('/', publicCache, updatesController.getUpdates);
 
 // Admin feed: includes drafts and unapproved posts. Keep this before /:id.
 router.get('/admin/all', verifyToken, updatesController.getUpdates);
@@ -82,7 +87,7 @@ router.post('/auto-translate', verifyToken, adminMutationLimiter, async (req, re
 });
 
 // GET single update by ID (public — intentional)
-router.get('/:id', updatesController.getUpdateById);
+router.get('/:id', publicCache, updatesController.getUpdateById);
 
 // POST create update (Admin)
 router.post('/', verifyToken, adminMutationLimiter, upload.single('image'), updatesController.createUpdate);

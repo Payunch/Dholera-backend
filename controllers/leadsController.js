@@ -199,12 +199,12 @@ exports.checkVisitor = async (req, res) => {
     });
     
     if (lead) {
-      // Update visit count if it's a new session (determined by frontend)
+      // Update visit count for returning visitor without exposing PII or auth tokens
       await lead.update({ 
         returning_visitor: true,
         visit_count: lead.visit_count + 1
       });
-      return res.json({ verified: true, lead_token: lead.lead_token, lead: { name: lead.name, phone: lead.phone } });
+      return res.json({ verified: true, returning: true });
     }
     
     res.json({ verified: false });
