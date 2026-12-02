@@ -9,7 +9,7 @@
   "scripts": {
     "start": "node index.js",
     "create-test-user": "node scripts/create_test_user.js",
-    "test": "NODE_ENV=test DATABASE_URL=:memory: mocha \"tests/**/*.test.js\" --timeout 30000"
+    "test": "node -e \"process.env.NODE_ENV='test'; process.env.DATABASE_URL=':memory:'; require('child_process').execSync('npx mocha \\\"test/**/*.test.js\\\" --timeout 30000', { stdio: 'inherit' })\""
   },
   "keywords": [],
   "author": "",
