@@ -203,14 +203,32 @@ async function applyWatermarkToPdf(inputBuffer, userName = 'AUTHORIZED USER', us
 router.get('/list', async (req, res) => {
   try {
     const pdfs = await PdfDocument.findAll({
-      attributes: ['id', 'title', 'category', 'createdAt', 'documentDate'],
-      order: [['id', 'ASC']]
+      attributes: ['id', 'title', 'category', 'file_path', 'createdAt', 'documentDate'],
+      order: [['id', 'DESC']]
     });
     // Filter out test titles and raw file dumps
-    const sanitized = pdfs.filter((p) => {
-      const t = (p.title || '').toLowerCase();
-      return !t.includes('test') && !t.includes('mutool') && !/^file\s+[a-z0-9]+/i.test(t);
-    });
+    const sanitized = pdfs
+      .filter((p) => {
+        const t = (p.title || '').toLowerCase();
+        return !t.includes('test') && !t.includes('mutool') && !/^file\s+[a-z0-9]+/i.test(t);
+      })
+      .map((p) => {
+        const fp = String(p.file_path || '').trim();
+        const thumbnail_url =
+          fp.includes('res.cloudinary.com') && fp.includes('/image/upload/')
+            ? fp
+                .replace('/image/upload/', '/image/upload/pg_1,f_auto,q_auto,w_600/')
+                .replace(/\.pdf(\?.*)?$/i, '.jpg$1')
+            : null;
+        return {
+          id: p.id,
+          title: p.title,
+          category: p.category,
+          createdAt: p.createdAt,
+          documentDate: p.documentDate,
+          thumbnail_url,
+        };
+      });
     res.json(sanitized);
   } catch (err) {
     res.status(500).json({ error: 'Unable to complete this action right now.' });
