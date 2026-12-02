@@ -36,9 +36,13 @@ async function appCheckVerification(req, res, next) {
   }
 
   // 3. LEAD TOKEN COMPATIBILITY: Allow valid Lead access to bypass App Check
-  if (req.query.token) {
+  const bearerToken = req.headers.authorization?.startsWith('Bearer ')
+    ? req.headers.authorization.split(' ')[1].trim()
+    : null;
+  const leadToken = req.query.token || bearerToken;
+  if (leadToken) {
     try {
-      const lead = await Lead.findOne({ where: { lead_token: req.query.token } });
+      const lead = await Lead.findOne({ where: { lead_token: leadToken } });
       if (lead) {
         return next();
       }
