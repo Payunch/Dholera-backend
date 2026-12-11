@@ -38,5 +38,7 @@ router.post('/login', loginLimiter, requestBody(loginSchema), controller.login);
 router.post('/forgot-password', resetLimiter, requestBody(forgotPasswordSchema), controller.requestPasswordReset);
 router.post('/reset-password', resetLimiter, requestBody(resetPasswordSchema), controller.resetPassword);
 router.get('/me', controller.requireUser, controller.me);
+router.patch('/consent', controller.requireUser, controller.updateConsent);
+router.delete('/me', controller.requireUser, controller.deleteAccount);
 router.delete('/delete-account', controller.requireUser, controller.deleteAccount);
 module.exports = router;

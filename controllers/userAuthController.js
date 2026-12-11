@@ -13,7 +13,14 @@ const MAX_LOGIN_ATTEMPTS = 3;
 const LOGIN_BASE_LOCK_MS = Number.parseInt(process.env.USER_LOGIN_BASE_LOCK_MS || `${5 * 60 * 1000}`, 10);
 const LOGIN_MAX_LOCK_MS = Number.parseInt(process.env.USER_LOGIN_MAX_LOCK_MS || `${60 * 60 * 1000}`, 10);
 const normalizePhone = (value) => String(value || '').replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '');
-const userPayload = (user) => ({ id: user.id, name: user.name, phone: user.phone, email: user.email });
+const userPayload = (user) => ({
+  id: user.id,
+  name: user.name,
+  phone: user.phone,
+  email: user.email,
+  data_improvement_consent: user.data_improvement_consent !== false,
+  consent_updated_at: user.consent_updated_at || null,
+});
 const signToken = (user) => jwt.sign({ sub: user.id, role: 'user' }, JWT_SECRET, { expiresIn: TOKEN_TTL });
 const hashOtp = (code) => crypto.createHash('sha256').update(code).digest('hex');
 const normalizeIp = (value) => String(value || '').replace(/^::ffff:/, '').slice(0, 64);
@@ -60,6 +67,7 @@ exports.signup = async (req, res) => {
     const password = String(req.body?.password || '');
     const acceptedTerms = req.body?.accepted_terms === true || req.body?.acceptedTerms === true;
     const acceptedPrivacy = req.body?.accepted_privacy === true || req.body?.acceptedPrivacy === true;
+    const dataImprovementConsent = req.body?.data_improvement_consent !== false;
     if (!name || !email || !/^[6-9]\d{9}$/.test(phone) || !isFourDigitPin(password)) {
       return res.status(400).json({ error: 'Name, valid mobile, email, and a 4-digit numeric password are required.' });
     }
@@ -92,6 +100,8 @@ exports.signup = async (req, res) => {
       signup_user_agent: meta.userAgent,
       accepted_terms_at: now,
       accepted_privacy_at: now,
+      data_improvement_consent: dataImprovementConsent,
+      consent_updated_at: now,
     });
 
     return res.status(201).json({ success: true, token: signToken(user), user: userPayload(user) });
@@ -146,6 +156,26 @@ exports.login = async (req, res) => {
 };
 
 exports.me = async (req, res) => res.json({ success: true, user: userPayload(req.appUser) });
+
+exports.updateConsent = async (req, res) => {
+  try {
+    const user = req.appUser;
+    if (!user) return res.status(401).json({ error: 'Unauthorized' });
+    const consent = req.body?.data_improvement_consent;
+    if (typeof consent !== 'boolean') {
+      return res.status(400).json({ error: 'data_improvement_consent must be a boolean.' });
+    }
+    const now = new Date();
+    await safeUpdateUser(user, {
+      data_improvement_consent: consent,
+      consent_updated_at: now,
+    });
+    return res.json({ success: true, user: userPayload(user) });
+  } catch (err) {
+    console.error('[userAuth.updateConsent]', err);
+    return res.status(500).json({ error: 'Failed to update consent preferences.' });
+  }
+};
 
 exports.deleteAccount = async (req, res) => {
   try {

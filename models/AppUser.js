@@ -15,7 +15,9 @@ const AppUser = sequelize.define('AppUser', {
   signup_ip: { type: DataTypes.STRING(64), allowNull: true },
   signup_user_agent: { type: DataTypes.TEXT, allowNull: true },
   accepted_terms_at: { type: DataTypes.DATE, allowNull: true },
-  accepted_privacy_at: { type: DataTypes.DATE, allowNull: true }
+  accepted_privacy_at: { type: DataTypes.DATE, allowNull: true },
+  data_improvement_consent: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
+  consent_updated_at: { type: DataTypes.DATE, allowNull: true }
 }, {
   // The existing production AppUsers table has required createdAt/updatedAt
   // columns, so Sequelize must populate them on insert/update.
