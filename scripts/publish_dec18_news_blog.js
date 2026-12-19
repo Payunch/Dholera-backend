@@ -20,8 +20,8 @@ if (fs.existsSync(urlsPath)) {
 }
 
 const blogData = {
-  title: 'Dholera News December 2026: Dec 14-18 Tax, NRI & 2027 Surge',
-  seoTitle: 'Dholera News December 2026: Dec 14-18 Tax, NRI & 2027 Surge',
+  title: 'Dholera News 18 December 2026: Tax, NRI & 2027 Surge',
+  seoTitle: 'Dholera News 18 December 2026: Tax, NRI & 2027 Surge',
   focusKeyword: 'dholera news december 2026',
   seoKeywords: 'dholera news december 2026',
   seoDescription: 'Latest Dholera news December 2026 (Dec 14-18): Section 54F tax & 194-IA TDS rules, NRI Form 15CA repatriation, 2027 catalysts & TP1-TP2 Collector NA guide.',
@@ -35,7 +35,7 @@ const blogData = {
   published: true,
   isApproved: true,
   isExclusive: false,
-  publishedAt: '2026-12-17 08:30:00.000 +00:00',
+  publishedAt: '2026-12-18 08:30:00.000 +00:00',
   lang: 'en',
   content: `<p class="lead">This mid-month <strong>dholera news december 2026</strong> intelligence digest—covering key developments from December 14 through December 18—focuses on the financial, tax, and repatriation rules shaping year-end closings in Dholera SIR. Alongside accelerating ground activity across the 45-minute Ahmedabad–Dholera Expressway, Navagam Airport, and Tata Electronics' semiconductor ecosystem, domestic investors are structuring Section 54F capital-gains reinvestments and Section 194-IA TDS compliance, while NRIs are locking in clean NRE/NRO repatriation trails. Use this <strong>dholera news december 2026</strong> briefing to close December deals cleanly ahead of 2027.</p>
 
@@ -152,7 +152,7 @@ const blogData = {
     <p class="text-slate-600 text-sm">Call or WhatsApp Naresh Gohel at +91 82004 48270 for transparent plot inventory, Collector NA documentation, and a complimentary guided site visit from Ahmedabad.</p>
   </div>
 </div>`,
-  title_gu: 'ધોલેરા સમાચાર 14–18 ડિસેમ્બર 2026: ટેક્સ નિયમો, NRI રિપેટ્રિએશન અને 2027 પ્લાન',
+  title_gu: 'ધોલેરા સમાચાર 18 ડિસેમ્બર 2026: ટેક્સ નિયમો, NRI રિપેટ્રિએશન અને 2027 પ્લાન',
   content_gu: `<p class="lead"><strong>ધોલેરા સમાચાર 14–18 ડિસેમ્બર 2026:</strong> વર્ષના અંતે ધોલેરા SIR ના TP1 અને TP2 માં રોકાણ કરતી વખતે સેક્શન 54F કેપિટલ ગેઇન્સ ટેક્સ, ₹50 લાખથી વધુની ખરીદી પર 1% TDS (સેક્શન 194-IA) અને NRI માટે NRE/NRO રિપેટ્રિએશન (ફોર્મ 15CA/15CB) નિયમો સમજવા અત્યંત જરૂરી છે.</p>
 
 <h2>14–18 ડિસેમ્બર 2026 ના મુખ્ય મુદ્દાઓ</h2>
@@ -184,7 +184,7 @@ const blogData = {
     <p class="text-slate-600 text-sm">NRE ખાતા દ્વારા અથવા NRO ખાતામાંથી CA ના ફોર્મ 15CB અને ફોર્મ 15CA સાથે વાર્ષિક USD 1 મિલિયન સુધી રિપેટ્રિએટ કરી શકાય છે.</p>
   </div>
 </div>`,
-  title_hi: 'धोलेरा न्यूज़ 14–18 दिसंबर 2026: टैक्स नियम, NRI रिपैट्रिएशन व 2027 प्लान',
+  title_hi: 'धोलेरा न्यूज़ 18 दिसंबर 2026: टैक्स नियम, NRI रिपैट्रिएशन व 2027 प्लान',
   content_hi: `<p class="lead"><strong>धोलेरा न्यूज़ 14–18 दिसंबर 2026:</strong> साल के अंत में धोलेरा SIR के TP1 और TP2 में निवेश करते समय सेक्शन 54F कैपिटल गेन्स टैक्स, ₹50 लाख से अधिक के प्लॉट पर 1% TDS (सेक्शन 194-IA) और NRI के लिए NRE/NRO रिपैट्रिएशन (फॉर्म 15CA/15CB) नियम समझना बेहद जरूरी है।</p>
 
 <h2>14–18 दिसंबर 2026 की प्रमुख बातें</h2>
