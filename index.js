@@ -327,7 +327,18 @@ app.use('/uploads', (req, res, next) => {
     return res.status(403).json({ error: 'Direct PDF access is forbidden. Use secure viewer.' });
   }
   next();
-}, express.static(path.join(__dirname, 'uploads')));
+}, express.static(path.join(__dirname, 'uploads')), (req, res, next) => {
+  const safeName = path.basename(req.path || '');
+  if (safeName && /\.(jpg|jpeg|png|webp|gif)$/i.test(safeName)) {
+    const fallbackPath = path.join(imagesDir, safeName);
+    if (fs.existsSync(fallbackPath)) {
+      return res.sendFile(fallbackPath);
+    }
+  }
+  next();
+});
+
+app.use('/blogs images', express.static(imagesDir));
 
 app.use('/downloads', express.static(path.join(__dirname, 'downloads')));
 
