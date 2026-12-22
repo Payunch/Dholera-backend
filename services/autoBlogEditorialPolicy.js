@@ -40,6 +40,13 @@ function normalizeInternalLinks(html = '') {
     .replace(/href=["']\/blog\//gi, 'href="/blogs/');
 }
 
+function normalizeUrlForCompare(value = '') {
+  return String(value || '')
+    .trim()
+    .replace(/&amp;/gi, '&')
+    .replace(/^https?:\/\/(?:www\.)?dholeraplatform\.com(?=\/|$|\?|#)/i, SITE_ORIGIN);
+}
+
 function validateGeneratedBlog(blog, { sourceUrl, contentMode = 'web' } = {}) {
   const errors = [];
   const isApp = contentMode === 'app';
@@ -58,13 +65,15 @@ function validateGeneratedBlog(blog, { sourceUrl, contentMode = 'web' } = {}) {
   });
 
   if (title.length < 25 || title.length > 65) errors.push('Article title must be 25-65 characters.');
-  if (seoTitle.length < 35 || seoTitle.length > 60) errors.push('SEO title must be 35-60 characters.');
-  if (description.length < 120 || description.length > 160) errors.push('SEO description must be 120-160 characters.');
+  if (seoTitle.length < 35 || seoTitle.length > 65) errors.push('SEO title must be 35-65 characters.');
+  if (description.length < 120 || description.length > 165) errors.push('SEO description must be 120-165 characters.');
   if (isApp ? wordCount < 140 || wordCount > 350 : wordCount < 650 || wordCount > 1400) {
     errors.push(isApp ? 'App brief must be 140-350 words.' : 'Web article must be 650-1,400 words.');
   }
-  const normalizedSourceUrl = String(sourceUrl || '').replace(/&amp;/gi, '&');
-  if (!normalizedSourceUrl || !hrefs.some(href => href.replace(/&amp;/gi, '&') === normalizedSourceUrl)) errors.push('Article must link to the supplied news source.');
+  const normalizedSourceUrl = normalizeUrlForCompare(sourceUrl);
+  if (!normalizedSourceUrl || !hrefs.some(href => normalizeUrlForCompare(href) === normalizedSourceUrl)) {
+    errors.push('Article must link to the supplied news source.');
+  }
   if (!isApp && internalLinks.length < 2) errors.push('Web article must contain at least two valid evergreen internal links.');
   if (/(?:XXXXXXXXXX|example\.com|insert\s+(?:link|source)|\[Source Name\]|href=["']\/blog\/)/i.test(`${content} ${seoTitle} ${description}`)) errors.push('Article contains a placeholder or invalid /blog/ link.');
   if (/<(?:script|iframe|object|embed)\b/i.test(content)) errors.push('Generated content contains an unsafe embedded element.');
@@ -74,4 +83,4 @@ function validateGeneratedBlog(blog, { sourceUrl, contentMode = 'web' } = {}) {
   return { valid: errors.length === 0, errors, wordCount, internalLinkCount: internalLinks.length };
 }
 
-module.exports = { EVERGREEN_PATHS, SITE_ORIGIN, isNearDuplicateTitle, normalizeInternalLinks, normalizeTitle, titleSimilarity, validateGeneratedBlog };
+module.exports = { EVERGREEN_PATHS, SITE_ORIGIN, isNearDuplicateTitle, normalizeInternalLinks, normalizeTitle, normalizeUrlForCompare, titleSimilarity, validateGeneratedBlog };

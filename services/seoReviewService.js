@@ -1,4 +1,10 @@
 const { GoogleGenerativeAI } = require('@google/generative-ai');
+const {
+  evaluateBlogSeo,
+  makeSlug,
+  normalizeFocusKeyword,
+  stripHtml
+} = require('./blogSeoScorer');
 
 const stripCodeFences = (value = '') => value.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
 
@@ -36,17 +42,159 @@ function safeText(value, maxLength = 500) {
   return typeof value === 'string' ? value.trim().slice(0, maxLength) : '';
 }
 
-async function reviewBlogForSeo({ title, content, category, focusKeyword, seoTitle, seoDescription, slug, imageAltText, tags }) {
+function buildFallbackSeoTitle(seoTitle, title, primaryKeyword) {
+  const explicit = safeText(seoTitle, 65);
+  if (explicit) return explicit;
+  const baseTitle = safeText(title, 65);
+  if (baseTitle.length >= 45) return baseTitle;
+  const suffix = baseTitle.toLowerCase().includes('dholera') ? ' | 2026 Guide' : ' | Dholera SIR Guide';
+  const combined = `${baseTitle}${suffix}`.trim();
+  if (combined.length <= 65) return combined;
+  if (baseTitle) return baseTitle;
+  return safeText(`${primaryKeyword} | Dholera SIR Guide`, 65) || 'Dholera SIR Infrastructure & Investment Guide';
+}
+
+function buildFallbackMetaDescription(seoDescription, content, title, primaryKeyword) {
+  const explicit = safeText(seoDescription, 165);
+  if (explicit) return explicit;
+
+  const cleanBody = stripHtml(content);
+  const seed = cleanBody || `${safeText(title, 90)} — verified Dholera SIR infrastructure, TP scheme updates, and buyer intelligence.`;
+  if (seed.length <= 165) {
+    if (seed.length >= 135) return seed;
+    const extra = ` Explore ${primaryKeyword || 'Dholera SIR'} insights on DholeraPlatform.`;
+    return `${seed}${extra}`.slice(0, 165).trim();
+  }
+  return `${seed.slice(0, 162).trim()}...`;
+}
+
+function buildFallbackTags(tags, primaryKeyword) {
+  const parsed = String(tags || '')
+    .split(',')
+    .map(t => safeText(t, 60))
+    .filter(Boolean)
+    .slice(0, 8);
+  if (parsed.length > 0) return parsed;
+  const defaults = [primaryKeyword, 'Dholera SIR', 'Dholera Smart City', 'Dholera Investment']
+    .map(t => safeText(t, 60))
+    .filter(Boolean);
+  return [...new Set(defaults)].slice(0, 8);
+}
+
+function buildDeterministicReviewResult({
+  title,
+  content,
+  focusKeyword,
+  seoKeywords,
+  seoTitle,
+  seoDescription,
+  slug,
+  imageAltText,
+  imageTitle,
+  tags,
+  deterministic
+}) {
+  const primaryKeyword = normalizeFocusKeyword(focusKeyword || seoKeywords, title, tags) || 'Dholera SIR';
+  const resolvedTitle = buildFallbackSeoTitle(seoTitle, title, primaryKeyword);
+  const resolvedDescription = buildFallbackMetaDescription(seoDescription, content, title, primaryKeyword);
+  const resolvedSlug = (
+    makeSlug(safeText(slug, 120)).slice(0, 80).replace(/-+$/, '') ||
+    makeSlug(safeText(title, 120)).slice(0, 80).replace(/-+$/, '') ||
+    makeSlug(primaryKeyword).slice(0, 80).replace(/-+$/, '') ||
+    'dholera-sir-update'
+  );
+  const resolvedAlt = safeText(imageAltText, 255) || `${primaryKeyword} - ${safeText(title, 140) || 'Dholera Smart City'}`.slice(0, 255);
+  const resolvedImageTitle = safeText(imageTitle, 255) || safeText(title, 255) || resolvedTitle;
+  const resolvedTags = buildFallbackTags(tags, primaryKeyword);
+
+  return {
+    estimatedScore: deterministic.score,
+    primaryKeyword,
+    seoTitle: resolvedTitle,
+    metaDescription: resolvedDescription,
+    slug: resolvedSlug,
+    imageAltText: resolvedAlt,
+    imageTitle: resolvedImageTitle,
+    tags: resolvedTags,
+    missingItems: deterministic.missingItems.slice(0, 5),
+    improvements: deterministic.improvements.slice(0, 5),
+    faqQuestions: deterministic.faqQuestions.slice(0, 4),
+    deterministicScore: deterministic.score,
+    checks: deterministic.checks,
+    wordCount: deterministic.wordCount,
+    density: deterministic.density,
+    internalLinks: deterministic.internalLinks,
+    externalLinks: deterministic.externalLinks,
+    faqs: deterministic.faqs,
+    aiEnhanced: false
+  };
+}
+
+async function reviewBlogForSeo({
+  title = '',
+  content = '',
+  category = '',
+  focusKeyword = '',
+  seoKeywords = '',
+  seoTitle = '',
+  seoDescription = '',
+  slug = '',
+  imageUrl = '',
+  imageAltText = '',
+  imageTitle = '',
+  tags = '',
+  mode = ''
+} = {}) {
+  const normalizedFocusKeyword = normalizeFocusKeyword(focusKeyword || seoKeywords, '', '');
+  const deterministic = evaluateBlogSeo({
+    title,
+    content,
+    focusKeyword: focusKeyword || seoKeywords || normalizedFocusKeyword,
+    seoKeywords,
+    seoTitle,
+    seoDescription,
+    slug,
+    imageUrl,
+    imageAltText,
+    tags
+  });
+
+  const fallbackResult = buildDeterministicReviewResult({
+    title,
+    content,
+    focusKeyword: focusKeyword || seoKeywords,
+    seoKeywords,
+    seoTitle,
+    seoDescription,
+    slug,
+    imageAltText,
+    imageTitle,
+    tags,
+    deterministic
+  });
+
+  const requestedMode = String(mode || '').trim().toLowerCase();
+  if (requestedMode === 'deterministic') {
+    return fallbackResult;
+  }
+
   // The interactive admin review deliberately uses the free key only. It must
   // never fall back to GEMINI_API_KEY, which is reserved for auto-blog jobs.
   const geminiApiKey = process.env.GEMINI_API_KEY_free || '';
-  if (!geminiApiKey) throw new Error('Free Gemini SEO-review key is not configured on the server.');
+  if (!geminiApiKey) {
+    if (requestedMode === 'ai_only') {
+      const err = new Error('Free Gemini SEO-review key is not configured on the server.');
+      err.status = 503;
+      throw err;
+    }
+    return fallbackResult;
+  }
 
   const ai = new GoogleGenerativeAI(geminiApiKey);
   const model = ai.getGenerativeModel({ model: process.env.GEMINI_TEXT_MODEL || 'gemini-3.5-flash' });
   const prompt = `You are a careful SEO editor for DholeraPlatform.com, an India-focused Dholera SIR information and real-estate portal.
-Review the blog below. Do not invent facts, prices, project approvals, timelines, or links. Do not make guaranteed-return claims.
-Give specific improvements that help the editor meet a 90+ on-page SEO checklist. This is an estimate, not a Rank Math score.
+Review the blog below against our 18-rule on-page SEO checklist. Do not invent facts, prices, project approvals, timelines, or links. Do not make guaranteed-return claims.
+Give specific improvements that help the editor reach 95-100/100 on the 18-rule checklist.
 
 Return only valid JSON with exactly this shape:
 {
@@ -63,12 +211,23 @@ Return only valid JSON with exactly this shape:
   "faqQuestions": [""]
 }
 
-Rules: title 50-60 characters; meta description 140-160 characters; slug lowercase hyphen-separated; 5-8 tags; ALT text must naturally include the primary keyword. Return at most 5 missingItems, 5 improvements, and 4 FAQ questions. Keep every missing-item and improvement under 120 characters. Give four FAQ questions only when suitable.
+Rules:
+- primaryKeyword: single cohesive phrase (NO commas)
+- seoTitle: 45-65 characters including primaryKeyword
+- metaDescription: 135-165 characters including primaryKeyword
+- slug: lowercase hyphen-separated (3-80 chars) including primaryKeyword
+- tags: 4-8 relevant tags
+- imageAltText: must naturally include primaryKeyword
+- Return at most 5 missingItems, 5 improvements, and 4 FAQ questions. Keep every missingItem and improvement under 120 characters.
+
+Deterministic 18-rule audit summary:
+Score: ${deterministic.score}/100 | Words: ${deterministic.wordCount} | Density: ${deterministic.density}% | Internal Links: ${deterministic.internalLinks} | External Links: ${deterministic.externalLinks} | FAQs: ${deterministic.faqs}
+Failing rules: ${deterministic.missingItems.join('; ') || 'None'}
 
 Current values:
 Title: ${safeText(title, 255)}
 Category: ${safeText(category, 100)}
-Focus keyword: ${safeText(focusKeyword, 160)}
+Focus keyword: ${safeText(focusKeyword || seoKeywords, 160)}
 SEO title: ${safeText(seoTitle, 255)}
 Meta description: ${safeText(seoDescription, 400)}
 Slug: ${safeText(slug, 120)}
@@ -104,19 +263,49 @@ ${safeText(content, 45000)}`;
       lastError = error;
     }
   }
-  if (!result) throw lastError || new Error('AI review did not return a usable result.');
+
+  if (!result) {
+    if (requestedMode === 'ai_only') {
+      throw lastError || new Error('AI review did not return a usable result.');
+    }
+    console.warn('[SeoReview] Falling back to deterministic 18-rule review:', lastError?.message || 'Unknown error');
+    return fallbackResult;
+  }
+
+  const aiPrimaryKeyword = normalizeFocusKeyword(result.primaryKeyword, '', '') || fallbackResult.primaryKeyword;
+  const aiTags = Array.isArray(result.tags)
+    ? result.tags.map(tag => safeText(tag, 60)).filter(Boolean).slice(0, 8)
+    : [];
+  const aiMissing = Array.isArray(result.missingItems)
+    ? result.missingItems.map(item => safeText(item, 240)).filter(Boolean).slice(0, 8)
+    : [];
+  const aiImprovements = Array.isArray(result.improvements)
+    ? result.improvements.map(item => safeText(item, 240)).filter(Boolean).slice(0, 8)
+    : [];
+  const aiFaqs = Array.isArray(result.faqQuestions)
+    ? result.faqQuestions.map(item => safeText(item, 180)).filter(Boolean).slice(0, 4)
+    : [];
+
   return {
-    estimatedScore: Math.max(0, Math.min(100, Number(result.estimatedScore) || 0)),
-    primaryKeyword: safeText(result.primaryKeyword, 160),
-    seoTitle: safeText(result.seoTitle, 60),
-    metaDescription: safeText(result.metaDescription, 160),
-    slug: safeText(result.slug, 120).toLowerCase().replace(/[^a-z0-9-]/g, ''),
-    imageAltText: safeText(result.imageAltText, 255),
-    imageTitle: safeText(result.imageTitle, 255),
-    tags: Array.isArray(result.tags) ? result.tags.map(tag => safeText(tag, 60)).filter(Boolean).slice(0, 8) : [],
-    missingItems: Array.isArray(result.missingItems) ? result.missingItems.map(item => safeText(item, 240)).filter(Boolean).slice(0, 8) : [],
-    improvements: Array.isArray(result.improvements) ? result.improvements.map(item => safeText(item, 240)).filter(Boolean).slice(0, 8) : [],
-    faqQuestions: Array.isArray(result.faqQuestions) ? result.faqQuestions.map(item => safeText(item, 180)).filter(Boolean).slice(0, 4) : []
+    estimatedScore: Math.round(Math.max(0, Math.min(100, Number(result.estimatedScore) || deterministic.score))),
+    primaryKeyword: aiPrimaryKeyword,
+    seoTitle: safeText(result.seoTitle, 65) || fallbackResult.seoTitle,
+    metaDescription: safeText(result.metaDescription, 165) || fallbackResult.metaDescription,
+    slug: makeSlug(safeText(result.slug, 120)).slice(0, 80).replace(/-+$/, '') || fallbackResult.slug,
+    imageAltText: safeText(result.imageAltText, 255) || fallbackResult.imageAltText,
+    imageTitle: safeText(result.imageTitle, 255) || fallbackResult.imageTitle,
+    tags: aiTags.length > 0 ? aiTags : fallbackResult.tags,
+    missingItems: aiMissing.length > 0 ? aiMissing : fallbackResult.missingItems,
+    improvements: aiImprovements.length > 0 ? aiImprovements : fallbackResult.improvements,
+    faqQuestions: aiFaqs.length > 0 ? aiFaqs : fallbackResult.faqQuestions,
+    deterministicScore: deterministic.score,
+    checks: deterministic.checks,
+    wordCount: deterministic.wordCount,
+    density: deterministic.density,
+    internalLinks: deterministic.internalLinks,
+    externalLinks: deterministic.externalLinks,
+    faqs: deterministic.faqs,
+    aiEnhanced: true
   };
 }
 

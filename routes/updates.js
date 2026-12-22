@@ -40,11 +40,11 @@ router.get('/', publicCache, updatesController.getUpdates);
 // Admin feed: includes drafts and unapproved posts. Keep this before /:id.
 router.get('/admin/all', verifyToken, updatesController.getUpdates);
 
-// One server-side Gemini call for the editor. The key never reaches the browser.
+// Deterministic 18-rule SEO audit with optional server-side Gemini AI enhancement.
 router.post('/seo-review', verifyToken, adminMutationLimiter, async (req, res) => {
   try {
     if (!req.body?.title || !req.body?.content) {
-      return res.status(400).json({ error: 'Add an article title and content before requesting an AI review.' });
+      return res.status(400).json({ error: 'Add an article title and content before requesting an SEO review.' });
     }
     const review = await reviewBlogForSeo(req.body);
     return res.json(review);
@@ -64,7 +64,8 @@ router.post('/seo-review', verifyToken, adminMutationLimiter, async (req, res) =
       });
     }
 
-    return res.status(process.env.GEMINI_API_KEY_free ? 502 : 503).json({
+    const status = providerStatus === 503 || !process.env.GEMINI_API_KEY_free ? 503 : 502;
+    return res.status(status).json({
       error: 'AI review is temporarily unavailable. Please try again later.',
       code: 'AI_REVIEW_UNAVAILABLE'
     });

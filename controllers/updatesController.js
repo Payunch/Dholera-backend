@@ -5,10 +5,32 @@ const { getPremiumBlogPosts } = require('../utils/discoverDholeraPost');
 const { sendInvestorNotification } = require('../services/notificationService');
 const { translateBlogPost, generateBavaTranslations } = require('../services/translationService');
 const { reviewBlogForSeo, verifyManualBlogWithGeminiFree } = require('../services/seoReviewService');
+const { makeSlug, normalizeFocusKeyword } = require('../services/blogSeoScorer');
 const { notifySearchEngines } = require('../services/indexingService');
 const path = require('path');
 
 const isRemotePath = (p) => typeof p === 'string' && (p.startsWith('http://') || p.startsWith('https://'));
+
+function normalizeUpdateSlug(rawSlug, fallbackTitle) {
+  const primary = makeSlug(cleanText(rawSlug, 120)).slice(0, 120).replace(/-+$/, '');
+  if (primary) return primary;
+  const fallback = makeSlug(cleanText(fallbackTitle, 120)).slice(0, 120).replace(/-+$/, '');
+  return fallback || null;
+}
+
+function resolveSinglePhraseKeywords({ focusKeyword, seoKeywords, fallback = null }) {
+  const hasFocus = focusKeyword !== undefined;
+  const hasSeoKeywords = seoKeywords !== undefined;
+  if (!hasFocus && !hasSeoKeywords) return fallback;
+
+  const preferred = (hasFocus && focusKeyword !== null && String(focusKeyword).trim() !== '')
+    ? focusKeyword
+    : (hasSeoKeywords ? seoKeywords : '');
+
+  const cleaned = cleanText(preferred, 255);
+  if (!cleaned) return null;
+  return normalizeFocusKeyword(cleaned) || null;
+}
 
 exports.recoverPost = async (req, res) => {
   try {
@@ -211,13 +233,49 @@ exports.getUpdateById = async (req, res) => {
   }
 };
 
+function normalizeTagsInput(tags) {
+  if (tags === undefined || tags === null) return null;
+  if (Array.isArray(tags)) {
+    const joined = tags
+      .filter(t => typeof t === 'string' || typeof t === 'number')
+      .map(t => cleanText(String(t), 50))
+      .filter(Boolean)
+      .join(', ')
+      .slice(0, 255);
+    return joined || null;
+  }
+  if (typeof tags === 'string') {
+    return cleanText(tags, 255) || null;
+  }
+  return null;
+}
+
+async function ensureUniqueSlug(baseSlug, excludeId = null) {
+  const root = (baseSlug || 'dholera-sir-update').slice(0, 72).replace(/-+$/, '') || 'dholera-sir-update';
+  let candidate = root;
+  let counter = 2;
+  while (true) {
+    const where = excludeId ? { slug: candidate, id: { [Op.ne]: excludeId } } : { slug: candidate };
+    const existing = await Update.findOne({ where, attributes: ['id'], raw: true });
+    if (!existing) return candidate;
+    const suffix = `-${counter}`;
+    candidate = `${root.slice(0, 120 - suffix.length).replace(/-+$/, '')}${suffix}`;
+    counter += 1;
+  }
+}
+
 exports.createUpdate = async (req, res) => {
   try {
-    const { title, content, title_gu, content_gu, title_hi, content_hi, category, published, isExclusive, imageUrl, imagePosition, publishedAt, author, tags, seoTitle, seoDescription, seoKeywords, slug, imageAltText, imageTitle } = req.body;
+    const { title, content, title_gu, content_gu, title_hi, content_hi, category, published, isExclusive, imageUrl, imagePosition, publishedAt, author, tags, seoTitle, seoDescription, seoKeywords, focusKeyword, slug, imageAltText, imageTitle } = req.body;
 
-    if (!title || !content) {
-      return res.status(400).json({ error: 'Title and content are required' });
+    if (typeof title !== 'string' || typeof content !== 'string' || !title.trim() || !content.trim()) {
+      return res.status(400).json({ error: 'Title and content must be valid strings.' });
     }
+
+    const rawSlug = normalizeUpdateSlug(slug, title);
+    const normalizedSlug = await ensureUniqueSlug(rawSlug);
+    const normalizedTags = normalizeTagsInput(tags);
+    const normalizedSeoKeywords = resolveSinglePhraseKeywords({ focusKeyword, seoKeywords, fallback: null });
 
     let finalImageUrl = cleanText(imageUrl, 500) || null;
 
@@ -236,7 +294,18 @@ exports.createUpdate = async (req, res) => {
 
     if (requestedPublish && !(isExclusive === 'true' || isExclusive === true || isExclusive === '1')) {
       try {
-        const seoReview = await reviewBlogForSeo({ title, content, category, seoTitle, seoDescription, slug, imageAltText, tags });
+        const seoReview = await reviewBlogForSeo({
+          title,
+          content,
+          category,
+          focusKeyword: normalizedSeoKeywords || '',
+          seoTitle,
+          seoDescription,
+          slug: normalizedSlug || '',
+          imageUrl: finalImageUrl || '',
+          imageAltText,
+          tags: normalizedTags || ''
+        });
         if (seoReview.estimatedScore < 80) {
           console.warn(`[SEO Guard] Lower score: ${seoReview.estimatedScore}, allowing admin publish.`);
         }
@@ -270,11 +339,11 @@ exports.createUpdate = async (req, res) => {
       imagePosition: imagePosition || 'top',
       publishedAt: publishedAt || new Date(),
       author: author || null,
-      tags: tags || null,
+      tags: normalizedTags,
       seoTitle: seoTitle || null,
       seoDescription: seoDescription || null,
-      seoKeywords: seoKeywords || null,
-      slug: cleanText(slug, 120) || null,
+      seoKeywords: normalizedSeoKeywords,
+      slug: normalizedSlug,
       imageAltText: cleanText(imageAltText, 255) || null,
       imageTitle: cleanText(imageTitle, 255) || null
     });
@@ -331,7 +400,7 @@ exports.updateUpdate = async (req, res) => {
     if (!update) return res.status(404).json({ error: 'Update not found' });
     const wasPublished = Boolean(update.published && update.isApproved);
 
-    const { title, content, title_gu, content_gu, title_hi, content_hi, category, published, isApproved, isExclusive, imageUrl, imagePosition, publishedAt, author, tags, seoTitle, seoDescription, seoKeywords, slug, imageAltText, imageTitle } = req.body;
+    const { title, content, title_gu, content_gu, title_hi, content_hi, category, published, isApproved, isExclusive, imageUrl, imagePosition, publishedAt, author, tags, seoTitle, seoDescription, seoKeywords, focusKeyword, slug, imageAltText, imageTitle } = req.body;
 
     let finalImageUrl = update.imageUrl;
     if (imageUrl !== undefined) {
@@ -360,8 +429,27 @@ exports.updateUpdate = async (req, res) => {
     // Admin edits are direct and fast
     let finalPublished = parsedPublished;
 
+    if (title !== undefined && (typeof title !== 'string' || !title.trim())) {
+      return res.status(400).json({ error: 'Title and content must be valid strings.' });
+    }
+    if (content !== undefined && (typeof content !== 'string' || !content.trim())) {
+      return res.status(400).json({ error: 'Title and content must be valid strings.' });
+    }
+
+    const effectiveTitle = title !== undefined ? cleanText(title, 255) : update.title;
+    const rawNextSlug = slug !== undefined
+      ? normalizeUpdateSlug(slug, effectiveTitle)
+      : (update.slug || normalizeUpdateSlug('', effectiveTitle));
+    const nextSlug = await ensureUniqueSlug(rawNextSlug, update.id);
+    const nextTags = tags !== undefined ? normalizeTagsInput(tags) : update.tags;
+    const nextSeoKeywords = resolveSinglePhraseKeywords({
+      focusKeyword,
+      seoKeywords,
+      fallback: update.seoKeywords
+    });
+
     await update.update({
-      title: title !== undefined ? cleanText(title, 255) : update.title,
+      title: effectiveTitle,
       content: content !== undefined ? cleanHtml(content, 50000) : update.content,
       title_gu: title_gu !== undefined ? (title_gu ? cleanText(title_gu, 255) : null) : update.title_gu,
       content_gu: content_gu !== undefined ? (content_gu ? cleanHtml(content_gu, 50000) : null) : update.content_gu,
@@ -375,11 +463,11 @@ exports.updateUpdate = async (req, res) => {
       imagePosition: imagePosition !== undefined ? imagePosition : update.imagePosition,
       publishedAt: publishedAt !== undefined ? publishedAt : update.publishedAt,
       author: author !== undefined ? author : update.author,
-      tags: tags !== undefined ? tags : update.tags,
+      tags: nextTags,
       seoTitle: seoTitle !== undefined ? seoTitle : update.seoTitle,
       seoDescription: seoDescription !== undefined ? seoDescription : update.seoDescription,
-      seoKeywords: seoKeywords !== undefined ? seoKeywords : update.seoKeywords,
-      slug: slug !== undefined ? cleanText(slug, 120) || null : update.slug,
+      seoKeywords: nextSeoKeywords,
+      slug: nextSlug,
       imageAltText: imageAltText !== undefined ? cleanText(imageAltText, 255) || null : update.imageAltText,
       imageTitle: imageTitle !== undefined ? cleanText(imageTitle, 255) || null : update.imageTitle
     });

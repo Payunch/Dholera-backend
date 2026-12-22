@@ -7,10 +7,17 @@ const axios = require('axios');
 const crypto = require('crypto');
 const {
   EVERGREEN_PATHS,
+  SITE_ORIGIN,
   isNearDuplicateTitle,
   normalizeInternalLinks,
   validateGeneratedBlog
 } = require('./autoBlogEditorialPolicy');
+const {
+  evaluateBlogSeo,
+  makeSlug,
+  normalizeFocusKeyword
+} = require('./blogSeoScorer');
+const { cleanHtml, cleanText } = require('../utils/sanitize');
 
 const parser = new Parser();
 
@@ -153,67 +160,67 @@ const CURATED_TOPICS = [
   {
     title: "Dholera International Airport Cargo Terminal Flight Calibration 2026",
     content: "Dholera International Airport at Navagam achieves dual-runway flight calibration trials with heavy cargo terminal integration, unlocking airside access for global exporters.",
-    sourceUrl: "https://dholeraplatform.com/infrastructure"
+    sourceUrl: "https://www.dholeraplatform.com/infrastructure"
   },
   {
     title: "Dholera Solar Park 4,400 MW Phase-3 Smart Grid Synchronization",
     content: "The 4,400 MW Dholera Ultra Mega Solar Park synchronizes heavy 400kV gas-insulated substations to deliver dedicated clean green energy directly to industrial activation sectors.",
-    sourceUrl: "https://dholeraplatform.com/smart-city"
+    sourceUrl: "https://www.dholeraplatform.com/smart-city"
   },
   {
     title: "Dholera Semiconductor Cleanrooms: Ultra-Pure Water & Gas Pipeline Integration",
     content: "Tata Electronics and partner semiconductor packaging facilities receive dedicated ultra-pure water pipelines and cryogenic industrial gas manifolds across TP2 high-tech corridors.",
-    sourceUrl: "https://dholeraplatform.com/infrastructure"
+    sourceUrl: "https://www.dholeraplatform.com/infrastructure"
   },
   {
     title: "Ahmedabad-Dholera Semi-High Speed Metro Rail TP1 Elevated Viaducts",
     content: "Construction on elevated metro stations and viaducts along the expressway median progresses rapidly, connecting Ahmedabad to Dholera SIR Central Business District in under 45 minutes.",
-    sourceUrl: "https://dholeraplatform.com/smart-city"
+    sourceUrl: "https://www.dholeraplatform.com/smart-city"
   },
   {
     title: "Dholera 100 MLD Desalination Seawater Reverse Osmosis Distribution Network",
     content: "Dholera's marine SWRO desalination plant activates subterranean potable transmission lines to guarantee uninterrupted industrial water supplies across heavy manufacturing zones.",
-    sourceUrl: "https://dholeraplatform.com/infrastructure"
+    sourceUrl: "https://www.dholeraplatform.com/infrastructure"
   },
   {
     title: "Dholera Multi-Modal Logistics Hub (MMLH) Dedicated Freight Rail Terminal",
     content: "Direct broad-gauge freight rail connectivity and inland container depots at Dholera Logistics Hub streamline containerized cargo movement to Pipavav, Mundra, and Kandla maritime ports.",
-    sourceUrl: "https://dholeraplatform.com/tp-maps"
+    sourceUrl: "https://www.dholeraplatform.com/tp-maps"
   },
   {
     title: "Dholera EV Industrial Cluster: Lithium Battery Giga-Factory Infrastructure",
     content: "Town Planning Scheme 2 hosts next-generation electric vehicle and battery manufacturing clusters with pre-laid subterranean power conduits and heavy commercial vehicle access.",
-    sourceUrl: "https://dholeraplatform.com/investment-guide"
+    sourceUrl: "https://www.dholeraplatform.com/investment-guide"
   },
   {
     title: "Dholera Green Hydrogen Production Enclave & Solar-Powered Electrolyzers",
     content: "Clean-tech mega campus in TP2 combines 4,400 MW solar park output with pure desalinated water to manufacture zero-carbon green hydrogen and green ammonia for industrial fleets.",
-    sourceUrl: "https://dholeraplatform.com/infrastructure"
+    sourceUrl: "https://www.dholeraplatform.com/infrastructure"
   },
   {
     title: "Dholera Hyperscale Data Center Park: Subsea Cable Landing & Tier-4 Cloud",
     content: "Global technology conglomerates establish hyperscale data center facilities in TP1, leveraging round-the-clock green solar energy and advanced cooling water utility networks.",
-    sourceUrl: "https://dholeraplatform.com/smart-city"
+    sourceUrl: "https://www.dholeraplatform.com/smart-city"
   },
   {
     title: "Dholera Defense Aerospace Hub 2026: Aviation MRO & Tactical UAV Assembly",
     content: "Adjoining Dholera Airport, 1,200 acres in TP4 support aircraft maintenance, repair, and overhaul hangars, avionics testing cleanrooms, and indigenous defense UAV production.",
-    sourceUrl: "https://dholeraplatform.com/tp-maps"
+    sourceUrl: "https://www.dholeraplatform.com/tp-maps"
   },
   {
     title: "Dholera ABCD Administrative Smart Command Center IoT Urban Operations",
     content: "The LEED Gold-certified ABCD Command Building integrates SCADA sensors, smart traffic signals, water pressure telemetry, and city-wide automated security infrastructure.",
-    sourceUrl: "https://dholeraplatform.com/smart-city"
+    sourceUrl: "https://www.dholeraplatform.com/smart-city"
   },
   {
     title: "Dholera Smart Riverfront Canal & TP1 Waterfront Boulevard Landscaping",
     content: "The 15-kilometer central canal and storm water balancing reservoirs in TP1 transform into a world-class waterfront promenade featuring cycling tracks, gardens, and civic plazas.",
-    sourceUrl: "https://dholeraplatform.com/investment-guide"
+    sourceUrl: "https://www.dholeraplatform.com/investment-guide"
   }
 ];
 
 /**
- * Generates an SEO optimized blog post using Gemini Free API.
+ * Generates an SEO optimized blog post using Gemini Free API following the 18-rule standard.
  */
 async function generateBlogPost(title, content, sourceUrl, options = {}) {
   const currentDateStr = new Date().toLocaleDateString('en-IN', {
@@ -222,42 +229,58 @@ async function generateBlogPost(title, content, sourceUrl, options = {}) {
     month: 'long',
     day: 'numeric'
   });
+  const effectiveSourceUrl = sourceUrl || `${SITE_ORIGIN}/infrastructure`;
 
   const prompt = `
 You are a senior real estate and infrastructure editor for DholeraPlatform.com, the premier independent portal for Dholera Special Investment Region (SIR).
 Today's Date: ${currentDateStr}
-Write a comprehensive, factual, reader-first, and highly SEO-optimized blog post based on the following verified Dholera project intelligence.
+Write a comprehensive, factual, reader-first, 18-rule SEO-optimized intelligence article based on the verified Dholera update below.
 Target Audience: Serious real estate investors, industrial developers, global corporations, and NRI property buyers.
 
-MANDATORY EDITORIAL & SAFETY RULES (Zero Tolerance for Policy Violations):
-1. **People-First Quality:** Explain what happened, what infrastructure is confirmed, why it matters for Dholera's development, and key benefits.
-2. **Strict Anti-Promotional Policy:** NEVER make exaggerated or prohibited claims like 'guaranteed returns', '100% profit', 'goldmine', 'risk-free', or 'double your money'. Use professional, compliant terminology like 'projected capital appreciation', 'infrastructure-driven growth', 'strategic value proposition'.
-3. **No Fabrication:** Rely strictly on verified facts about Dholera SIR, Gujarat Industrial Policy, and DMIC.
-4. **Source Attribution:** Attribute the source in the first paragraph and link to: ${sourceUrl || 'https://dholeraplatform.com/infrastructure'}.
-5. **Length & Structure:** 700 to 1,100 words. Include an engaging introduction, structured <h2> and <h3> subheadings, bullet points for key benchmarks, and a standard real estate risk disclaimer at the end.
-6. **Internal Links:** You MUST naturally include 2 to 3 internal links selected ONLY from: ${EVERGREEN_PATHS.join(', ')} with natural anchor text.
-7. **Title Constraint:** Output title must be punchy, informative, under 60 characters.
-8. **SEO Metadata:** SEO title (40-60 chars), SEO description (130-160 chars), and 4 to 6 focused tags.
-9. **Multi-Lingual:** Provide full translations in Gujarati (title_gu, content_gu) and Hindi (title_hi, content_hi).
+MANDATORY EDITORIAL & 18-RULE SEO PROTOCOL (Zero Tolerance for Policy Violations):
+1. **People-First Quality:** Explain what happened, confirmed infrastructure milestones, TP1–TP6 investment context, and buyer verification steps.
+2. **Strict Anti-Promotional Policy:** NEVER make exaggerated or prohibited claims like 'guaranteed returns', '100% profit', 'goldmine', 'risk-free', or 'double your money'. Use compliant phrasing such as 'projected capital appreciation' or 'infrastructure-driven growth'.
+3. **No Fabrication:** Rely strictly on verified facts about Dholera SIR, DSIRDA, Gujarat Industrial Policy, and DMIC.
+4. **Single-Phrase Focus Keyword:** Choose ONE cohesive focusKeyword phrase with NO commas (e.g., "Dholera Airport 2026" or "Dholera Logistics Hub 2026"). Place it in the opening paragraph (first 100 words), at least one <h2> heading, seoTitle, seoDescription, slug, and imageAltText, maintaining 0.5%–1.8% natural keyword density.
+5. **Source Attribution & Authority Links:** Attribute the source in the first paragraph linking to: ${effectiveSourceUrl}. Also include 1 to 3 official authority external links (e.g. https://dholera.gujarat.gov.in, https://www.nicdc.in, https://www.aai.aero, or https://morth.nic.in) with rel="noopener noreferrer".
+6. **Length & Structure:** 1,050 to 1,400 words total. Include:
+   - Engaging opening paragraph (<p class="lead">...</p>) containing focusKeyword
+   - An Executive Snapshot callout box (<div class="my-6 p-5 bg-amber-50 border-l-4 border-amber-500 rounded-r-xl text-slate-800">...</div>)
+   - 4 to 6 descriptive <h2> sections (NEVER include <h1> inside content)
+   - A structured comparison <table> (e.g., TP1–TP6 zones, readiness, buyer profile)
+   - Shortcode {{cta_rate_sheet}} on its own paragraph before the FAQ section
+   - Standard real estate risk disclaimer paragraph at the end.
+7. **Internal Links:** Naturally include 3 to 5 internal links selected ONLY from: ${EVERGREEN_PATHS.join(', ')} with inline front arrows (e.g. <a href="/tp-maps">→ Dholera TP Maps Directory</a>).
+8. **Structured FAQ Section:** End with <h2>Frequently Asked Questions</h2> followed by 5 structured Q&A cards:
+   <div class="p-4 bg-slate-50 border border-slate-200 rounded-xl"><h3>Question starting with What/How/Is/Can/When/Why?</h3><p>Clear concise factual answer.</p></div>
+9. **SEO Metadata:**
+   - title: clean editorial headline (30–65 chars)
+   - seoTitle: 45–65 chars starting with or containing focusKeyword
+   - seoDescription: 135–165 chars including focusKeyword
+   - slug: lowercase hyphen-separated (15–80 chars) containing focusKeyword
+   - imageAltText: descriptive cover image ALT text naturally containing focusKeyword
+   - tags: 4 to 8 comma-separated relevant topic tags
+10. **Multi-Lingual Completeness:** Provide full HTML translations in Gujarati (title_gu, content_gu) and Hindi (title_hi, content_hi).
 
 Source News Title: ${title}
-Source URL: ${sourceUrl || 'https://dholeraplatform.com/infrastructure'}
+Source URL: ${effectiveSourceUrl}
 Source Details: ${content}
 
 Respond strictly in valid JSON format with double-quoted keys:
 {
-  "title": "Clean Short Blog Title (under 60 chars)",
-  "slug": "url-friendly-slug-with-hyphens",
+  "title": "Clean Editorial Headline (35-65 chars)",
+  "focusKeyword": "Single Cohesive Focus Keyword Phrase Without Commas",
+  "slug": "short-lowercase-slug-with-focus-keyword",
   "title_gu": "Blog Title in Gujarati",
   "title_hi": "Blog Title in Hindi",
-  "content": "<p class=\\"lead text-lg mb-6\\">First paragraph explaining the update with source attribution...</p><h2 class=\\"text-2xl font-bold mt-8 mb-4\\">First Section</h2><p>...</p><h2 class=\\"text-2xl font-bold mt-8 mb-4\\">Second Section</h2><p>...</p><p class=\\"text-xs text-slate-500 mt-8 italic\\">Disclaimer: Real estate investments are subject to market conditions. Conduct independent due diligence.</p>",
+  "content": "<p class=\\"lead\\">Opening paragraph mentioning focusKeyword and linking to ${effectiveSourceUrl}...</p>...",
   "content_gu": "Full HTML content in Gujarati...",
   "content_hi": "Full HTML content in Hindi...",
   "category": "Industrial",
-  "tags": "Dholera SIR, Dholera Smart City, Infrastructure 2026, Industrial Land",
-  "seoTitle": "Concise SEO Title (40-60 chars)",
-  "seoDescription": "Compelling meta description between 130 and 160 characters summarizing the article accurately.",
-  "seoKeywords": "Dholera SIR, Dholera Smart City 2026"
+  "tags": "Tag 1, Dholera SIR, Dholera Smart City, TP1 TP2 Collector NA, Dholera Infrastructure",
+  "seoTitle": "45-65 Character SEO Title Containing Focus Keyword",
+  "seoDescription": "Compelling 135-165 character meta description naturally containing the focus keyword and clear Dholera SIR value.",
+  "imageAltText": "Descriptive cover image ALT text including focus keyword"
 }
 `;
 
@@ -410,6 +433,194 @@ async function hasSlotRunToday(slot) {
   }
 }
 
+function ensureEvergreenInternalLinks(content, focusKeyword) {
+  let updated = String(content || '');
+  const existingInternalCount = (updated.match(/href=["'](?:\/(?!\/)|https?:\/\/(?:www\.)?dholeraplatform\.com\/)(?:smart-city|infrastructure|airport|investment-guide|tp-maps|clearance-engine|blogs)/gi) || []).length;
+  if (existingInternalCount >= 2) return updated;
+
+  const fallbackLinks = [
+    '<a href="/smart-city">→ Dholera Smart City Infrastructure Overview</a>',
+    '<a href="/tp-maps">→ Dholera TP Schemes (TP1–TP6) Maps</a>',
+    '<a href="/investment-guide">→ Dholera Plot Investment & Legal Guide</a>'
+  ];
+  const linkParagraph = `<p>Explore verified details on ${focusKeyword || 'Dholera SIR'}: ${fallbackLinks.join(' | ')}.</p>`;
+
+  if (/<h2\b/i.test(updated)) {
+    return updated.replace(/<\/h2>/i, `</h2>\n${linkParagraph}`);
+  }
+  return `${updated}\n${linkParagraph}`;
+}
+
+function ensureRateSheetShortcode(content) {
+  const safe = String(content || '');
+  if (safe.includes('{{cta_rate_sheet}}')) return safe;
+  const faqMatch = safe.match(/<h2\b[^>]*>\s*(?:frequently asked questions|faq)/i);
+  if (faqMatch && typeof faqMatch.index === 'number') {
+    return `${safe.slice(0, faqMatch.index)}<p>{{cta_rate_sheet}}</p>\n${safe.slice(faqMatch.index)}`;
+  }
+  return `${safe}\n<p>{{cta_rate_sheet}}</p>`;
+}
+
+/**
+ * Normalizes, remediates, validates, and scores generated auto-blog output
+ * against editorial policy and the 18-rule blog SEO rubric.
+ */
+function stripTagsText(value = '', maxLen = 500) {
+  const cleaned = String(value || '')
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return cleanText(cleaned, maxLen);
+}
+
+function prepareAndAuditAutoBlogPost(blogData, { sourceUrl, imageUrl = null } = {}) {
+  const title = stripTagsText(blogData?.title_en || blogData?.title || '', 255);
+  const focusKeyword = normalizeFocusKeyword(
+    blogData?.focusKeyword || blogData?.seoKeywords,
+    title,
+    blogData?.tags
+  ) || 'Dholera SIR Infrastructure';
+
+  const seoTitle = stripTagsText(blogData?.seoTitle || title, 65);
+  const seoDescription = stripTagsText(
+    blogData?.seoDescription ||
+    `Verified 2026 intelligence on ${focusKeyword} in Dholera SIR: infrastructure milestones, TP schemes, and buyer checklist.`,
+    165
+  );
+
+  let content = normalizeInternalLinks(blogData?.content_en || blogData?.content || '');
+  // Ensure body never keeps accidental H1 tags
+  content = content.replace(/<h1\b([^>]*)>/gi, '<h2$1>').replace(/<\/h1>/gi, '</h2>');
+
+  const localizedCopy = [
+    title,
+    seoTitle,
+    seoDescription,
+    content,
+    blogData?.title_hi,
+    blogData?.content_hi,
+    blogData?.title_gu,
+    blogData?.content_gu,
+  ].filter(Boolean).join(' ');
+
+  if (hasUnsafeAdvertisingClaims(localizedCopy)) {
+    return {
+      rejected: true,
+      status: 'safety_rejected',
+      reason: 'Rejected: Prohibited advertising claims detected in generated copy.'
+    };
+  }
+
+  content = ensureEvergreenInternalLinks(content, focusKeyword);
+  content = ensureRateSheetShortcode(content);
+
+  const rawAlt = stripTagsText(blogData?.imageAltText || '', 255);
+  let imageAltText = rawAlt || `${focusKeyword} - ${title}`.slice(0, 255);
+  if (!imageAltText.toLowerCase().includes(focusKeyword.toLowerCase())) {
+    imageAltText = `${focusKeyword} — ${imageAltText}`.slice(0, 255);
+  }
+
+  const slug = (
+    makeSlug(blogData?.slug || '').slice(0, 80).replace(/-+$/, '') ||
+    makeSlug(title).slice(0, 80).replace(/-+$/, '') ||
+    makeSlug(focusKeyword).slice(0, 80).replace(/-+$/, '') ||
+    'dholera-sir-update'
+  );
+
+  const rawTags = Array.isArray(blogData?.tags)
+    ? blogData.tags.map((t) => stripTagsText(t, 100)).filter(Boolean).join(', ')
+    : stripTagsText(blogData?.tags || '', 500);
+  const tags = rawTags || `${focusKeyword}, Dholera SIR, Dholera Smart City, Dholera Infrastructure, Gujarat Investment`;
+
+  if (!sourceUrl || !String(sourceUrl).trim()) {
+    return {
+      rejected: true,
+      status: 'failed',
+      reason: 'Policy audit blocked publish: sourceUrl is required.'
+    };
+  }
+
+  const policyAudit = validateGeneratedBlog(
+    { title, content, seoTitle, seoDescription },
+    { sourceUrl, contentMode: 'web' }
+  );
+
+  const hasCriticalSafetyFailure = policyAudit.errors.some(err =>
+    err.includes('unsafe embedded element') ||
+    err.includes('placeholder')
+  );
+  const hasMissingSourceError = policyAudit.errors.some(err =>
+    err.includes('supplied news source')
+  );
+  const isCriticallyShort = policyAudit.wordCount < 650;
+
+  if (hasCriticalSafetyFailure || isCriticallyShort || hasMissingSourceError) {
+    return {
+      rejected: true,
+      status: hasCriticalSafetyFailure ? 'safety_rejected' : 'failed',
+      reason: `Policy audit blocked publish: ${policyAudit.errors.join(' | ')}`,
+      policyAudit
+    };
+  }
+
+  // Sanitize English and translated HTML bodies before persistence
+  content = cleanHtml(content, 50000);
+  const contentGu = blogData?.content_gu ? cleanHtml(blogData.content_gu, 50000) : null;
+  const contentHi = blogData?.content_hi ? cleanHtml(blogData.content_hi, 50000) : null;
+  const titleGu = blogData?.title_gu ? stripTagsText(blogData.title_gu, 255) || null : null;
+  const titleHi = blogData?.title_hi ? stripTagsText(blogData.title_hi, 255) || null : null;
+  const category = stripTagsText(blogData?.category || '', 100) || 'Industrial';
+
+  const seoAudit = evaluateBlogSeo({
+    title,
+    content,
+    focusKeyword,
+    seoKeywords: focusKeyword,
+    seoTitle,
+    seoDescription,
+    slug,
+    imageUrl,
+    imageAltText,
+    tags
+  });
+
+  if (!policyAudit.valid) {
+    console.warn('[AutoBlog] Non-blocking editorial warnings:', policyAudit.errors.join(' | '));
+  }
+
+  return {
+    rejected: false,
+    policyAudit,
+    seoAudit,
+    postPayload: {
+      title,
+      slug,
+      content,
+      title_gu: titleGu,
+      content_gu: contentGu,
+      title_hi: titleHi,
+      content_hi: contentHi,
+      category,
+      published: true,
+      isApproved: true,
+      isExclusive: false,
+      imageUrl,
+      imagePosition: 'top',
+      imageAltText,
+      imageTitle: title,
+      publishedAt: new Date(),
+      lang: 'en',
+      author: 'Naresh Gohel',
+      tags,
+      seoTitle,
+      seoDescription,
+      seoKeywords: focusKeyword
+    }
+  };
+}
+
 /**
  * Main execution pipeline for an auto-blog slot.
  * Generates, verifies, auto-approves, and publishes the blog post.
@@ -500,94 +711,59 @@ async function executeSlotPipeline(slot, triggerSource = 'scheduled') {
       return null;
     }
 
-    const title = blogData.title_en || blogData.title;
-    let content = blogData.content_en || blogData.content;
-    content = normalizeInternalLinks(content);
-
-    // Step 4: Safety & Policy Gates
-    if (hasUnsafeAdvertisingClaims(content)) {
-      const msg = 'Rejected: Prohibited advertising claims detected in generated copy.';
-      console.warn(`[AutoBlog] ${msg}`);
-      await finishRun('safety_rejected', msg);
-      return null;
-    }
-
-    const policyAudit = validateGeneratedBlog({
-      title,
-      content,
-      seoTitle: blogData.seoTitle,
-      seoDescription: blogData.seoDescription
-    }, { sourceUrl: candidateSourceUrl, contentMode: 'web' });
-
-    if (!policyAudit.valid) {
-      console.warn('[AutoBlog] Editorial warnings:', policyAudit.errors.join(' | '));
-      // Auto-remedy common non-critical policy warnings
-      if (!content.includes('href="/smart-city"')) {
-        content = content.replace('</h2>', '</h2><p>Learn more in our official <a href="/smart-city">Dholera Smart City Infrastructure Overview</a> and <a href="/tp-maps">TP Schemes Land Maps</a>.</p>');
-      }
-    }
-
-    // Step 5: Pick Image
+    // Step 4: Pick Image before SEO audit so Rule 13 is evaluated accurately
     let imageUrl = null;
     try {
-      imageUrl = await generateImageForBlog(title);
+      imageUrl = await generateImageForBlog(blogData.title_en || blogData.title || candidateTitle);
     } catch (imgErr) {
       console.warn('[AutoBlog] Image selection fallback:', imgErr.message);
     }
 
-    // Step 6: Create and AUTO-APPROVE Blog Post
-    const slug = (blogData.slug || title)
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/(^-|-$)/g, '')
-      .slice(0, 90);
-
-    const newUpdate = await Update.create({
-      title,
-      slug,
-      content,
-      title_gu: blogData.title_gu || null,
-      content_gu: blogData.content_gu || null,
-      title_hi: blogData.title_hi || null,
-      content_hi: blogData.content_hi || null,
-      category: blogData.category || 'Industrial',
-      published: true,       // AUTO-APPROVED: Published immediately
-      isApproved: true,      // AUTO-APPROVED: Approved without admin intervention
-      isExclusive: false,
-      imageUrl,
-      imagePosition: 'top',
-      imageAltText: `${title} - Dholera SIR 2026 infrastructure update`,
-      imageTitle: title,
-      publishedAt: new Date(),
-      lang: 'en',
-      author: 'Dholera Growth Platform',
-      tags: blogData.tags || 'Dholera SIR, Dholera Smart City, Infrastructure 2026',
-      seoTitle: blogData.seoTitle || title,
-      seoDescription: blogData.seoDescription || `Latest 2026 intelligence on ${title} in Dholera SIR.`,
-      seoKeywords: blogData.seoKeywords || 'Dholera SIR, Dholera Smart City 2026'
+    // Step 5: Safety, Policy & 18-Rule SEO Gates
+    const prepared = prepareAndAuditAutoBlogPost(blogData, {
+      sourceUrl: candidateSourceUrl,
+      imageUrl
     });
 
-    console.log(`[AutoBlog] ✓ AUTO-APPROVED & PUBLISHED: ID ${newUpdate.id} (${slot.toUpperCase()} Edition) - "${title}"`);
+    if (prepared.rejected) {
+      console.warn(`[AutoBlog] ${prepared.reason}`);
+      await finishRun(prepared.status, prepared.reason);
+      return null;
+    }
+
+    const { postPayload, seoAudit } = prepared;
+
+    // Step 6: Create and AUTO-APPROVE Blog Post
+    const newUpdate = await Update.create(postPayload);
+
+    console.log(
+      `[AutoBlog] ✓ AUTO-APPROVED & PUBLISHED: ID ${newUpdate.id} (${slot.toUpperCase()} Edition) - "${postPayload.title}" | SEO: ${seoAudit.score}/100 (${seoAudit.wordCount} words)`
+    );
 
     // Dispatch push notification to all mobile app investors
     try {
       const { sendInvestorNotification } = require('./notificationService');
       await sendInvestorNotification(
         'New Dholera Intelligence Report',
-        title,
+        postPayload.title,
         {
           type: 'insight',
           id: newUpdate.id.toString(),
           slug: newUpdate.slug || '',
-          title: title,
+          title: postPayload.title,
           imageUrl: imageUrl || ''
         }
       );
-      console.log(`[AutoBlog] ✓ Push notification dispatched to topic 'investors' for "${title}"`);
+      console.log(`[AutoBlog] ✓ Push notification dispatched to topic 'investors' for "${postPayload.title}"`);
     } catch (notifErr) {
       console.warn('[AutoBlog] Push notification dispatch failed:', notifErr.message);
     }
-    await finishRun('published', `Published ${slot} blog: ${title}`, newUpdate.id);
+
+    await finishRun(
+      'published',
+      `Published ${slot} blog: ${postPayload.title} | SEO Score: ${seoAudit.score}/100 | Words: ${seoAudit.wordCount} | Internal Links: ${seoAudit.internalLinks} | External Links: ${seoAudit.externalLinks} | FAQs: ${seoAudit.faqs}`,
+      newUpdate.id
+    );
 
     return newUpdate;
   } catch (error) {
@@ -613,13 +789,13 @@ async function checkAndRunDailySlot({ trigger = 'scheduled', forceSlot = null } 
     return { status: 'outside_window' };
   }
 
-  const alreadyDone = await hasSlotRunToday(slot);
-  if (alreadyDone) {
-    return { status: 'already_published', slot };
-  }
-
   isAutoBlogSlotRunning = true;
   try {
+    const alreadyDone = await hasSlotRunToday(slot);
+    if (alreadyDone) {
+      return { status: 'already_published', slot };
+    }
+
     const post = await executeSlotPipeline(slot, trigger);
     return { status: post ? 'success' : 'failed', slot, post };
   } finally {
@@ -627,11 +803,25 @@ async function checkAndRunDailySlot({ trigger = 'scheduled', forceSlot = null } 
   }
 }
 
+/**
+ * Compatibility alias used by updatesController.fixLiveServer and index.js.
+ */
+async function runDaily(options = {}) {
+  const result = await checkAndRunDailySlot({
+    trigger: options.trigger || 'manual_or_fix',
+    forceSlot: options.forceSlot ?? null
+  });
+  return result?.post || null;
+}
+
 module.exports = {
+  CURATED_TOPICS,
   checkAndRunDailySlot,
   executeSlotPipeline,
   getCurrentIstSlot,
   hasSlotRunToday,
+  prepareAndAuditAutoBlogPost,
+  runDaily,
   verifyNewsWithGemini,
   generateBlogPost,
   generateImageForBlog,
