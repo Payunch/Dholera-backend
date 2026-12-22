@@ -149,6 +149,7 @@ async function seedExclusiveScheduleIfEmpty() {
       if (existing) continue;
 
       const isDayOne = item.day === 1;
+      const scheduledAt = new Date(Date.now() + (item.day - 1) * 86400000);
       await Update.create({
         title: item.title,
         slug: item.slug,
@@ -159,7 +160,7 @@ async function seedExclusiveScheduleIfEmpty() {
         published: isDayOne,
         isApproved: true,
         isExclusive: true,
-        publishedAt: isDayOne ? new Date() : null,
+        publishedAt: scheduledAt,
         lang: 'en',
         author: 'Dholera Growth Desk',
         tags: dayTag,
