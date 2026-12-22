@@ -33,6 +33,7 @@ const { buildOriginMatcher } = require('./utils/originMatcher');
 const { seedPdfsIfEmpty } = require('./scripts/seed_cloudinary_pdfs');
 const { seedBlogIfEmpty } = require('./scripts/seed_blog_startup');
 const BackupService = require('./services/backupService');
+const { seedExclusiveScheduleIfEmpty, publishNextExclusiveMorning } = require('./services/exclusiveScheduleService');
 const autoBlogService = require('./services/autoBlogService');
 const { publishDraftToLive } = require('./services/liveBlogPublisher');
 const { verifyAccessToken } = require('./services/adminSecurity');
@@ -339,6 +340,7 @@ app.use('/uploads', (req, res, next) => {
 });
 
 app.use('/blogs images', express.static(imagesDir));
+app.use('/images/blogs', express.static(imagesDir));
 
 app.use('/downloads', express.static(path.join(__dirname, 'downloads')));
 
@@ -649,6 +651,16 @@ const startServer = async () => {
     // Run background tasks after server is up to avoid blocking health checks
     seedPdfsIfEmpty(PdfDocument).catch(err => console.error('[Seed] PDF seed failed:', err));
     seedBlogIfEmpty().catch(err => console.error('[Seed] Blog seed failed:', err));
+    seedExclusiveScheduleIfEmpty().catch(err => console.error('[Seed] Exclusive 7-day seed failed:', err));
+
+    // Daily 8:00 AM IST App-Exclusive briefing release + push notification
+    const EXCLUSIVE_CRON = process.env.EXCLUSIVE_BRIEFING_CRON || '0 8 * * *';
+    cron.schedule(EXCLUSIVE_CRON, () => {
+      void publishNextExclusiveMorning();
+    }, {
+      timezone: AUTO_BLOG_TIMEZONE
+    });
+    console.log(`[ExclusiveSchedule] Daily 8:00 AM briefing cron active: "${EXCLUSIVE_CRON}" (${AUTO_BLOG_TIMEZONE}).`);
 
     // Initialize Backup Service
     BackupService.init();
