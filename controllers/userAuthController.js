@@ -495,3 +495,51 @@ exports.requireUser = async (req, res, next) => {
     res.status(401).json({ error: 'Your session has expired. Please sign in again.' });
   }
 };
+
+exports.updateProfile = async (req, res) => {
+  try {
+    const user = req.appUser;
+    const rawName = req.body?.name;
+    const rawEmail = req.body?.email;
+
+    const nextName = rawName !== undefined ? cleanText(rawName, 120) : user.name;
+    const nextEmail = rawEmail !== undefined ? cleanEmail(rawEmail) : user.email;
+
+    if (!nextName || nextName.length < 2) {
+      return res.status(400).json({ error: 'Please enter a valid full name (at least 2 characters).' });
+    }
+    if (!nextEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextEmail)) {
+      return res.status(400).json({ error: 'Please enter a valid email address.' });
+    }
+
+    if (nextEmail !== user.email) {
+      const existing = await AppUser.findOne({ where: { email: nextEmail }, attributes: ['id'], raw: true });
+      if (existing && Number(existing.id) !== Number(user.id)) {
+        return res.status(409).json({ error: 'This email is already associated with another account.' });
+      }
+    }
+
+    await user.update({ name: nextName, email: nextEmail });
+
+    let syncedLead = null;
+    try {
+      syncedLead = await syncUserToLead(user, { source: 'app_profile_update' });
+    } catch (syncErr) {
+      console.warn('[userAuth.updateProfile] Lead sync warning:', syncErr.message);
+    }
+
+    return res.json({
+      success: true,
+      user: {
+        id: user.id,
+        name: user.name,
+        phone: user.phone,
+        email: user.email,
+      },
+      lead_id: syncedLead?.id || null,
+    });
+  } catch (err) {
+    console.error('[userAuth.updateProfile]', err);
+    return res.status(500).json({ error: 'Unable to update profile right now.' });
+  }
+};

@@ -38,6 +38,8 @@ router.post('/login', loginLimiter, requestBody(loginSchema), controller.login);
 router.post('/forgot-password', resetLimiter, requestBody(forgotPasswordSchema), controller.requestPasswordReset);
 router.post('/reset-password', resetLimiter, requestBody(resetPasswordSchema), controller.resetPassword);
 router.get('/me', controller.requireUser, controller.me);
+router.patch('/profile', controller.requireUser, controller.updateProfile);
+router.put('/profile', controller.requireUser, controller.updateProfile);
 router.get('/onboarding', controller.requireUser, controller.getOnboarding);
 router.put('/onboarding', controller.requireUser, controller.updateOnboarding);
 router.post('/fcm-token', controller.requireUser, controller.updateFcmToken);

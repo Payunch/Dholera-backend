@@ -7,8 +7,9 @@
  */
 
 const admin = require('firebase-admin');
+const jwt = require('jsonwebtoken');
 const { verifyAccessToken } = require('../services/adminSecurity');
-const { Lead } = require('../models');
+const { Lead, AppUser } = require('../models');
 
 /**
  * Middleware to enforce Firebase App Check
@@ -31,6 +32,16 @@ async function appCheckVerification(req, res, next) {
       verifyAccessToken(token);
       return next(); // Valid admin token, bypass App Check
     } catch (e) {
+      // Also allow authenticated AppUser JWTs (for mobile PDF vault access)
+      try {
+        const userPayload = process.env.JWT_SECRET ? jwt.verify(token, process.env.JWT_SECRET) : null;
+        if (userPayload && userPayload.role === 'user' && userPayload.sub) {
+          const appUser = await AppUser.findByPk(userPayload.sub, { attributes: ['id'] });
+          if (appUser) {
+            return next();
+          }
+        }
+      } catch (_) {}
       // Invalid token, do not bypass, fall through to App Check
     }
   }
