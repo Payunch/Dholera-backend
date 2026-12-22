@@ -17,7 +17,13 @@ const AppUser = sequelize.define('AppUser', {
   accepted_terms_at: { type: DataTypes.DATE, allowNull: true },
   accepted_privacy_at: { type: DataTypes.DATE, allowNull: true },
   data_improvement_consent: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
-  consent_updated_at: { type: DataTypes.DATE, allowNull: true }
+  consent_updated_at: { type: DataTypes.DATE, allowNull: true },
+  preferred_language: { type: DataTypes.STRING(10), allowNull: false, defaultValue: 'en' },
+  preferred_theme: { type: DataTypes.STRING(20), allowNull: false, defaultValue: 'light' },
+  fcm_token: { type: DataTypes.TEXT, allowNull: true },
+  investor_preferences: { type: DataTypes.TEXT, allowNull: true },
+  onboarding_step: { type: DataTypes.STRING(40), allowNull: true, defaultValue: 'account_created' },
+  onboarding_completed_at: { type: DataTypes.DATE, allowNull: true }
 }, {
   // The existing production AppUsers table has required createdAt/updatedAt
   // columns, so Sequelize must populate them on insert/update.

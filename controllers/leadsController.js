@@ -10,6 +10,11 @@ const {
   buildManualWhatsAppMessage, 
   logWhatsAppActivity 
 } = require('../services/whatsapp');
+const {
+  normalizeIndianPhone,
+  findMatchingLead,
+  linkLeadToMatchingUser,
+} = require('../services/userLeadSyncService');
 const { logAuditEvent } = require('../services/auditLogger');
 const { maybeNotifyHighInterestLead, isHighInterestLead, maybeSendWelcomeMessage } = require('../services/leadNotifications');
 const LeadIntelligenceService = require('../services/leadIntelligence');
@@ -245,22 +250,18 @@ exports.onboardLead = async (req, res) => {
       return res.status(400).json({ error: 'Phone Number is required' });
     }
 
-    const normalizedPhone = normalizePhone(phone);
-    const localPhone = normalizedPhone.startsWith('91') && normalizedPhone.length === 12
-      ? normalizedPhone.slice(2)
-      : normalizedPhone;
+    const localPhone = normalizeIndianPhone(phone);
 
     if (!isValidPhone(localPhone)) {
       return res.status(400).json({ error: 'Invalid phone number format' });
     }
 
-    // Find or create lead
-    let lead = await Lead.findOne({ where: { phone: localPhone } });
+    // Find or create lead (deduplicating phone variants & linking AppUser if present)
+    let lead = await findMatchingLead({ phone: localPhone });
     
     if (lead) {
-      // Update existing lead name if provided
       await lead.update({ 
-        name: name || lead.name, 
+        name: (!lead.name || lead.name === 'Verified Visitor') ? name : lead.name,
         browserFingerprint: browserFingerprint || lead.browserFingerprint,
         verified: true,
         preferred_language: preferred_language || lead.preferred_language,
@@ -286,6 +287,8 @@ exports.onboardLead = async (req, res) => {
         first_touch_source: attribution.first_touch_source || attribution.utm_source,
       });
     }
+
+    await linkLeadToMatchingUser(lead);
 
     // Return success immediately so the UI navigates in < 50ms
     res.json({
@@ -356,10 +359,7 @@ exports.verifyOtp = async (req, res) => {
       return res.status(400).json({ error: 'Phone number is required' });
     }
 
-    const normalizedPhone = normalizePhone(phone);
-    const localPhone = normalizedPhone.startsWith('91') && normalizedPhone.length === 12
-      ? normalizedPhone.slice(2)
-      : normalizedPhone;
+    const localPhone = normalizeIndianPhone(phone);
 
     if (!isValidPhone(localPhone)) {
       return res.status(400).json({ error: 'Invalid phone number format' });
@@ -390,12 +390,12 @@ exports.verifyOtp = async (req, res) => {
       }
     }
 
-    // Find or create lead
-    let lead = await Lead.findOne({ where: { phone: localPhone } });
+    // Find or create lead (deduplicating phone variants & linking AppUser if present)
+    let lead = await findMatchingLead({ phone: localPhone });
     
     if (lead) {
       await lead.update({ 
-        name: name || lead.name, 
+        name: (!lead.name || lead.name === 'Verified Visitor') ? name : lead.name,
         browserFingerprint: browserFingerprint || lead.browserFingerprint,
         verified: true,
         preferred_language: preferred_language || lead.preferred_language,
@@ -426,6 +426,8 @@ exports.verifyOtp = async (req, res) => {
         score
       });
     }
+
+    await linkLeadToMatchingUser(lead);
 
     // Set Session access
     if (req.session) {
@@ -515,11 +517,19 @@ exports.trackReturning = async (req, res) => {
       last_contacted: new Date()
     });
 
-    // AI Intelligence Update
-    await LeadIntelligenceService.updateLeadIntelligence(lead);
+    // AI Intelligence Update & High-Interest Notification (non-blocking on external providers)
+    try {
+      await LeadIntelligenceService.updateLeadIntelligence(lead);
+    } catch (intelErr) {
+      console.error('[trackReturning.intelligence]', intelErr.message);
+    }
 
-    const leadContext = await getLeadContext(lead);
-    await maybeNotifyHighInterestLead(lead, leadContext);
+    try {
+      const leadContext = await getLeadContext(lead);
+      await maybeNotifyHighInterestLead(lead, leadContext);
+    } catch (notifyErr) {
+      console.error('[trackReturning.highInterest]', notifyErr.message);
+    }
 
     // Trigger behavioral follow up if applicable (fire and forget)
     const { maybeSendBehavioralFollowUp } = require('../services/leadNotifications');
@@ -739,10 +749,7 @@ exports.createLead = async (req, res) => {
     const phone = cleanText(req.body?.phone, 20);
     const preferred_language = cleanText(req.body?.preferred_language, 5) || 'en';
 
-    const normalizedPhone = normalizePhone(phone);
-    const localPhone = normalizedPhone.startsWith('91') && normalizedPhone.length === 12
-      ? normalizedPhone.slice(2)
-      : normalizedPhone;
+    const localPhone = normalizeIndianPhone(phone);
 
     if (!name || !isValidPhone(localPhone)) {
       return res.status(400).json({ error: 'Valid name and phone are required.' });
@@ -765,19 +772,40 @@ exports.createLead = async (req, res) => {
     else if (source && source.toLowerCase().includes('contact')) score += 20;
     if (utm_source !== 'organic') score += 10;
 
-    const lead = await Lead.create({
-      name,
-      phone: localPhone,
-      ...(email && { email }),
-      ...(notes && { notes }),
-      source: source || 'Website',
-      ...attribution,
-      first_touch_source: attribution.first_touch_source || utm_source,
-      score,
-      timeSpent,
-      visited_pages: visitedPages,
-      preferred_language
-    });
+    let lead = await findMatchingLead({ phone: localPhone, email });
+    if (lead) {
+      await lead.update({
+        name: (!lead.name || lead.name === 'Verified Visitor') ? name : lead.name,
+        ...(!lead.email && email && { email }),
+        ...(!lead.notes && notes && { notes }),
+        ...(!lead.source && source && { source }),
+        score: Math.max(lead.score || 0, score),
+        timeSpent: Math.max(lead.timeSpent || 0, timeSpent),
+        ...(preferred_language && !lead.preferred_language && { preferred_language }),
+        ...(attribution.utm_medium && !lead.utm_medium && { utm_medium: attribution.utm_medium }),
+        ...(attribution.utm_campaign && !lead.utm_campaign && { utm_campaign: attribution.utm_campaign }),
+        ...(attribution.utm_content && !lead.utm_content && { utm_content: attribution.utm_content }),
+        ...(attribution.utm_term && !lead.utm_term && { utm_term: attribution.utm_term }),
+        ...(attribution.gclid && !lead.gclid && { gclid: attribution.gclid }),
+        ...(!lead.first_touch_source && { first_touch_source: attribution.first_touch_source || utm_source }),
+      });
+    } else {
+      lead = await Lead.create({
+        name,
+        phone: localPhone,
+        ...(email && { email }),
+        ...(notes && { notes }),
+        source: source || 'Website',
+        ...attribution,
+        first_touch_source: attribution.first_touch_source || utm_source,
+        score,
+        timeSpent,
+        visited_pages: visitedPages,
+        preferred_language
+      });
+    }
+
+    await linkLeadToMatchingUser(lead);
 
     // Send HTTP response immediately so browser navigates to thank-you page in < 50ms
     res.status(201).json(lead);
@@ -961,10 +989,7 @@ exports.importLeads = async (req, res) => {
       const phone = cleanText(row.getCell(2).value, 20);
       const status = cleanText(row.getCell(4).value, 40);
 
-      const normalizedPhone = normalizePhone(phone);
-      const localPhone = normalizedPhone.startsWith('91') && normalizedPhone.length === 12
-        ? normalizedPhone.slice(2)
-        : normalizedPhone;
+      const localPhone = normalizeIndianPhone(phone);
 
       if (name && isValidPhone(localPhone)) {
         leadsToCreate.push({
@@ -980,15 +1005,18 @@ exports.importLeads = async (req, res) => {
     });
 
     for (const leadData of leadsToCreate) {
-      const [lead, created] = await Lead.findOrCreate({
-        where: { phone: leadData.phone },
-        defaults: leadData
-      });
-
-      if (!created) {
-        await lead.update(leadData);
+      let lead = await findMatchingLead({ phone: leadData.phone });
+      if (lead) {
+        await lead.update({
+          name: (!lead.name || lead.name === 'Verified Visitor') ? leadData.name : lead.name,
+          status: lead.status && lead.status !== 'New' ? lead.status : leadData.status,
+          source: lead.source || leadData.source,
+        });
+        await linkLeadToMatchingUser(lead);
         summary.updated++;
       } else {
+        lead = await Lead.create(leadData);
+        await linkLeadToMatchingUser(lead);
         summary.created++;
       }
     }
@@ -1180,55 +1208,67 @@ exports.googleAdsWebhook = async (req, res) => {
     }
     
     // 3. Normalize Phone
-    const normalizedPhone = normalizePhone(phone);
-    const localPhone = normalizedPhone.startsWith('91') && normalizedPhone.length === 12
-      ? normalizedPhone.slice(2)
-      : normalizedPhone;
-      
-    // 4. Save to DB
-    const [lead, created] = await Lead.findOrCreate({
-      where: { phone: localPhone },
-      defaults: {
+    const localPhone = normalizeIndianPhone(phone);
+    const cleanedEmail = cleanEmail(email);
+
+    // 4. Save to DB (deduplicate & link matching AppUser if present)
+    let lead = await findMatchingLead({ phone: localPhone, email: cleanedEmail });
+    const created = !lead;
+    if (!lead) {
+      lead = await Lead.create({
         name: cleanText(name, 120),
         phone: localPhone,
         source: payload.is_test ? 'Google Ads (Test)' : 'Google Ads',
         utm_source: 'google_ads',
         score: payload.is_test ? 0 : 75, // High score for ads
         verified: true, // Lead form phone is pre-verified by Google
-        email: email ? cleanText(email, 100) : null
-      }
-    });
-    
-    if (!created && !payload.is_test) {
-      await lead.update({ 
-        source: 'Google Ads',
-        utm_source: 'google_ads',
+        email: cleanedEmail || null
+      });
+    } else if (!payload.is_test) {
+      await lead.update({
+        source: lead.source || 'Google Ads',
+        utm_source: lead.utm_source && lead.utm_source !== 'organic' ? lead.utm_source : 'google_ads',
         score: (lead.score || 0) + 20,
-        last_contacted: new Date()
+        last_contacted: new Date(),
+        ...(!lead.email && cleanedEmail && { email: cleanedEmail }),
       });
     }
+
+    await linkLeadToMatchingUser(lead);
     
-    // 5. Intelligence & Notifications
+    // 5. Intelligence & Notifications (non-blocking on external WhatsApp/FCM failures)
     if (!payload.is_test) {
-      const LeadIntelligenceService = require('../services/leadIntelligence');
-      await LeadIntelligenceService.updateLeadIntelligence(lead);
+      try {
+        const LeadIntelligenceService = require('../services/leadIntelligence');
+        await LeadIntelligenceService.updateLeadIntelligence(lead);
+      } catch (intelErr) {
+        console.error('[googleAdsWebhook.intelligence]', intelErr.message);
+      }
+
+      try {
+        const { sendAdminNotification } = require('../services/notificationService');
+        await sendAdminNotification(
+          'New Google Ads Lead 🚀',
+          `${lead.name} (${lead.phone}) just submitted the Google Ads form!`,
+          { 
+            type: 'lead_google_ads', 
+            lead_id: lead.id.toString(),
+            name: lead.name,
+            phone: lead.phone,
+            source: lead.source,
+            createdAt: lead.createdAt.toISOString()
+          }
+        );
+      } catch (notifyErr) {
+        console.error('[googleAdsWebhook.adminNotification]', notifyErr.message);
+      }
       
-      const { sendAdminNotification } = require('../services/notificationService');
-      await sendAdminNotification(
-        'New Google Ads Lead 🚀',
-        `${lead.name} (${lead.phone}) just submitted the Google Ads form!`,
-        { 
-          type: 'lead_google_ads', 
-          lead_id: lead.id.toString(),
-          name: lead.name,
-          phone: lead.phone,
-          source: lead.source,
-          createdAt: lead.createdAt.toISOString()
-        }
-      );
-      
-      const { maybeSendWelcomeMessage } = require('../services/leadNotifications');
-      maybeSendWelcomeMessage(lead).catch(err => console.error('Failed to send welcome msg:', err));
+      try {
+        const { maybeSendWelcomeMessage } = require('../services/leadNotifications');
+        await maybeSendWelcomeMessage(lead);
+      } catch (waErr) {
+        console.error('[googleAdsWebhook.welcome]', waErr.message);
+      }
     }
     
     res.status(200).json({ success: true, message: 'Lead received successfully' });

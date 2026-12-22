@@ -1,9 +1,17 @@
 const bcrypt = require('bcrypt');
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
-const { AppUser, PasswordResetOtp } = require('../models');
+const { sequelize, AppUser, PasswordResetOtp, Lead } = require('../models');
 const { sendOtpEmail } = require('../services/sendOtpEmail');
 const { cleanText, cleanEmail } = require('../utils/sanitize');
+const {
+  normalizeIndianPhone,
+  serializePreferences,
+  parsePreferences,
+  syncUserToLead,
+} = require('../services/userLeadSyncService');
+const LeadIntelligenceService = require('../services/leadIntelligence');
+const { maybeSendWelcomeMessage } = require('../services/leadNotifications');
 
 const JWT_SECRET = process.env.JWT_SECRET;
 const TOKEN_TTL = '30d';
@@ -12,15 +20,46 @@ const MAX_OTP_ATTEMPTS = 5;
 const MAX_LOGIN_ATTEMPTS = 3;
 const LOGIN_BASE_LOCK_MS = Number.parseInt(process.env.USER_LOGIN_BASE_LOCK_MS || `${5 * 60 * 1000}`, 10);
 const LOGIN_MAX_LOCK_MS = Number.parseInt(process.env.USER_LOGIN_MAX_LOCK_MS || `${60 * 60 * 1000}`, 10);
-const normalizePhone = (value) => String(value || '').replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '');
-const userPayload = (user) => ({
+
+const normalizePhone = (value) => normalizeIndianPhone(value);
+
+const userPayload = (user, lead = null) => ({
   id: user.id,
   name: user.name,
   phone: user.phone,
   email: user.email,
   data_improvement_consent: user.data_improvement_consent !== false,
   consent_updated_at: user.consent_updated_at || null,
+  preferred_language: user.preferred_language || 'en',
+  preferred_theme: user.preferred_theme || 'light',
+  onboarding_step: user.onboarding_step || 'account_created',
+  onboarding_completed_at: user.onboarding_completed_at || null,
+  investor_preferences: parsePreferences(user.investor_preferences),
+  lead_id: lead?.id || null,
+  lead_token: lead?.lead_token || null,
 });
+
+const buildOnboardingStatus = (user, lead = null) => {
+  const preferences = parsePreferences(user.investor_preferences) || parsePreferences(lead?.investor_preferences) || null;
+  const preferencesCompleted = Boolean(
+    preferences &&
+    Object.values(preferences).some((value) => value !== null && value !== undefined && value !== '')
+  );
+
+  return {
+    step: user.onboarding_step || 'account_created',
+    completedAt: user.onboarding_completed_at || null,
+    completed: Boolean(user.onboarding_completed_at),
+    checklist: {
+      accountCreated: true,
+      preferencesCompleted,
+      notificationsEnabled: Boolean(user.fcm_token || lead?.fcm_token),
+      leadLinked: Boolean(lead?.id),
+    },
+    preferences,
+  };
+};
+
 const signToken = (user) => jwt.sign({ sub: user.id, role: 'user' }, JWT_SECRET, { expiresIn: TOKEN_TTL });
 const hashOtp = (code) => crypto.createHash('sha256').update(code).digest('hex');
 const normalizeIp = (value) => String(value || '').replace(/^::ffff:/, '').slice(0, 64);
@@ -32,6 +71,12 @@ const isFourDigitPin = (value) => /^\d{4}$/.test(String(value || ''));
 let appUserColumnsPromise = null;
 
 async function getAppUserColumns() {
+  if (process.env.NODE_ENV === 'test') {
+    const tableName = AppUser.getTableName();
+    const resolvedTableName = typeof tableName === 'object' && tableName !== null ? tableName.tableName : tableName;
+    const columns = await AppUser.sequelize.getQueryInterface().describeTable(resolvedTableName);
+    return new Set(Object.keys(columns));
+  }
   if (!appUserColumnsPromise) {
     appUserColumnsPromise = (async () => {
       const tableName = AppUser.getTableName();
@@ -68,6 +113,11 @@ exports.signup = async (req, res) => {
     const acceptedTerms = req.body?.accepted_terms === true || req.body?.acceptedTerms === true;
     const acceptedPrivacy = req.body?.accepted_privacy === true || req.body?.acceptedPrivacy === true;
     const dataImprovementConsent = req.body?.data_improvement_consent !== false;
+    const preferredLanguage = cleanText(req.body?.preferred_language, 10) || 'en';
+    const preferredTheme = cleanText(req.body?.preferred_theme, 20) || 'light';
+    const source = cleanText(req.body?.source, 80) || 'App Signup';
+    const investorPreferencesJson = serializePreferences(req.body?.investor_preferences);
+
     if (!name || !email || !/^[6-9]\d{9}$/.test(phone) || !isFourDigitPin(password)) {
       return res.status(400).json({ error: 'Name, valid mobile, email, and a 4-digit numeric password are required.' });
     }
@@ -81,8 +131,6 @@ exports.signup = async (req, res) => {
     const now = new Date();
     const passwordHash = await bcrypt.hash(password, 12);
 
-    // Keep the core insert minimal so the signup path still works even if a
-    // production database is missing newer optional columns.
     const user = await AppUser.create({
       name,
       email,
@@ -90,8 +138,6 @@ exports.signup = async (req, res) => {
       password_hash: passwordHash,
     });
 
-    // Best-effort metadata write; never block account creation if the live
-    // schema has not yet been migrated for these optional fields.
     await safeUpdateUser(user, {
       last_login_at: now,
       last_login_ip: meta.ip,
@@ -102,10 +148,85 @@ exports.signup = async (req, res) => {
       accepted_privacy_at: now,
       data_improvement_consent: dataImprovementConsent,
       consent_updated_at: now,
+      preferred_language: preferredLanguage,
+      preferred_theme: preferredTheme,
+      onboarding_step: investorPreferencesJson ? 'preferences_set' : 'account_created',
+      ...(investorPreferencesJson && { investor_preferences: investorPreferencesJson }),
     });
 
-    return res.status(201).json({ success: true, token: signToken(user), user: userPayload(user) });
+    const lead = await syncUserToLead(user, {
+      source,
+      preferred_language: preferredLanguage,
+      preferred_theme: preferredTheme,
+      investor_preferences: investorPreferencesJson,
+      utm_source: cleanText(req.body?.utm_source, 80) || 'app',
+      utm_medium: cleanText(req.body?.utm_medium, 120),
+      utm_campaign: cleanText(req.body?.utm_campaign, 160),
+      utm_content: cleanText(req.body?.utm_content, 160),
+      utm_term: cleanText(req.body?.utm_term, 160),
+      gclid: cleanText(req.body?.gclid, 255),
+      first_touch_source: cleanText(req.body?.first_touch_source, 120),
+    });
+
+    res.status(201).json({
+      success: true,
+      token: signToken(user),
+      user: userPayload(user, lead),
+      lead_id: lead.id,
+      lead_token: lead.lead_token,
+    });
+
+    setImmediate(async () => {
+      try {
+        await LeadIntelligenceService.updateLeadIntelligence(lead);
+      } catch (e) {
+        console.error('[userAuth.signup.intelligence]', e.message);
+      }
+
+      try {
+        const io = req.app?.get?.('io');
+        if (io) {
+          io.to('admin_alerts').emit('new_lead', {
+            id: lead.id,
+            name: lead.name,
+            phone: lead.phone,
+            source: lead.source,
+            user_id: user.id,
+            createdAt: lead.createdAt,
+          });
+        }
+      } catch (e) {
+        console.error('[userAuth.signup.socket]', e.message);
+      }
+
+      try {
+        const { sendAdminNotification } = require('../services/notificationService');
+        await sendAdminNotification(
+          'New Investor Account',
+          `${user.name} (${user.phone}) signed up and synced to CRM.`,
+          {
+            type: 'user_signup',
+            lead_id: String(lead.id),
+            user_id: String(user.id),
+            name: user.name,
+            phone: user.phone,
+            source: lead.source || 'App Signup',
+          }
+        );
+      } catch (e) {
+        console.error('[userAuth.signup.adminNotification]', e.message);
+      }
+
+      try {
+        await maybeSendWelcomeMessage(lead);
+      } catch (e) {
+        console.error('[userAuth.signup.welcome]', e.message);
+      }
+    });
   } catch (err) {
+    if (err?.name === 'SequelizeUniqueConstraintError') {
+      return res.status(409).json({ error: 'An account already exists for this email or mobile number.' });
+    }
     console.error('[userAuth.signup]', err);
     return res.status(500).json({ error: 'Something went wrong. Please try again later.' });
   }
@@ -152,10 +273,137 @@ exports.login = async (req, res) => {
     locked_until: null,
     last_failed_login_at: null,
   });
-  return res.json({ success: true, token: signToken(user), user: userPayload(user) });
+
+  let lead = null;
+  try {
+    lead = await syncUserToLead(user);
+  } catch (syncErr) {
+    console.error('[userAuth.login.sync]', syncErr.message);
+  }
+
+  return res.json({
+    success: true,
+    token: signToken(user),
+    user: userPayload(user, lead),
+    lead_id: lead?.id || null,
+    lead_token: lead?.lead_token || null,
+  });
 };
 
-exports.me = async (req, res) => res.json({ success: true, user: userPayload(req.appUser) });
+exports.me = async (req, res) => {
+  try {
+    let lead = await Lead.findOne({ where: { user_id: req.appUser.id } });
+    if (!lead) {
+      lead = await syncUserToLead(req.appUser);
+    }
+    return res.json({
+      success: true,
+      user: userPayload(req.appUser, lead),
+      lead_id: lead?.id || null,
+      lead_token: lead?.lead_token || null,
+    });
+  } catch (err) {
+    console.error('[userAuth.me]', err);
+    return res.json({ success: true, user: userPayload(req.appUser, null), lead_id: null, lead_token: null });
+  }
+};
+
+exports.getOnboarding = async (req, res) => {
+  try {
+    const user = req.appUser;
+    let lead = await Lead.findOne({ where: { user_id: user.id } });
+    if (!lead) {
+      lead = await syncUserToLead(user);
+    }
+    return res.json({
+      success: true,
+      user: userPayload(user, lead),
+      onboarding: buildOnboardingStatus(user, lead),
+    });
+  } catch (err) {
+    console.error('[userAuth.getOnboarding]', err);
+    return res.status(500).json({ error: 'Failed to load onboarding state.' });
+  }
+};
+
+exports.updateOnboarding = async (req, res) => {
+  try {
+    const user = req.appUser;
+    const body = req.body || {};
+
+    const existingPrefs = parsePreferences(user.investor_preferences) || {};
+    const nestedPrefs = (body.investor_preferences && typeof body.investor_preferences === 'object')
+      ? body.investor_preferences
+      : (parsePreferences(body.investor_preferences) || {});
+
+    const mergedPrefs = {
+      ...existingPrefs,
+      ...nestedPrefs,
+    };
+
+    if (body.goal !== undefined) mergedPrefs.goal = cleanText(body.goal, 80);
+    if (body.budgetRange !== undefined) mergedPrefs.budgetRange = cleanText(body.budgetRange, 80);
+    if (body.preferredTp !== undefined) mergedPrefs.preferredTp = cleanText(body.preferredTp, 80);
+    if (body.horizon !== undefined) mergedPrefs.horizon = cleanText(body.horizon, 80);
+    if (body.siteVisitInterest !== undefined) mergedPrefs.siteVisitInterest = Boolean(body.siteVisitInterest);
+
+    const preferredLanguage = body.preferred_language ? cleanText(body.preferred_language, 10) : (user.preferred_language || 'en');
+    const preferredTheme = body.preferred_theme ? cleanText(body.preferred_theme, 20) : (user.preferred_theme || 'light');
+    const isCompleted = body.completed !== false;
+    const nextStep = cleanText(body.onboarding_step, 40) || (isCompleted ? 'completed' : 'preferences_updated');
+    const serializedPrefs = serializePreferences(mergedPrefs);
+
+    await safeUpdateUser(user, {
+      investor_preferences: serializedPrefs,
+      preferred_language: preferredLanguage,
+      preferred_theme: preferredTheme,
+      onboarding_step: nextStep,
+      ...(isCompleted && !user.onboarding_completed_at ? { onboarding_completed_at: new Date() } : {}),
+    });
+
+    const lead = await syncUserToLead(user, {
+      preferred_language: preferredLanguage,
+      preferred_theme: preferredTheme,
+      investor_preferences: serializedPrefs,
+    });
+
+    try {
+      await LeadIntelligenceService.updateLeadIntelligence(lead);
+    } catch (intelErr) {
+      console.error('[userAuth.updateOnboarding.intelligence]', intelErr.message);
+    }
+
+    return res.json({
+      success: true,
+      user: userPayload(user, lead),
+      onboarding: buildOnboardingStatus(user, lead),
+    });
+  } catch (err) {
+    console.error('[userAuth.updateOnboarding]', err);
+    return res.status(500).json({ error: 'Failed to save onboarding preferences.' });
+  }
+};
+
+exports.updateFcmToken = async (req, res) => {
+  try {
+    const user = req.appUser;
+    const fcmToken = cleanText(req.body?.fcmToken || req.body?.fcm_token, 4096);
+    if (!fcmToken) {
+      return res.status(400).json({ error: 'FCM Token required' });
+    }
+
+    await safeUpdateUser(user, { fcm_token: fcmToken });
+    const lead = await Lead.findOne({ where: { user_id: user.id } });
+    if (lead) {
+      await lead.update({ fcm_token: fcmToken });
+    }
+
+    return res.json({ success: true, leadSynced: Boolean(lead) });
+  } catch (err) {
+    console.error('[userAuth.updateFcmToken]', err);
+    return res.status(500).json({ error: 'Failed to register FCM token.' });
+  }
+};
 
 exports.updateConsent = async (req, res) => {
   try {
@@ -170,7 +418,8 @@ exports.updateConsent = async (req, res) => {
       data_improvement_consent: consent,
       consent_updated_at: now,
     });
-    return res.json({ success: true, user: userPayload(user) });
+    const lead = await Lead.findOne({ where: { user_id: user.id } }).catch(() => null);
+    return res.json({ success: true, user: userPayload(user, lead) });
   } catch (err) {
     console.error('[userAuth.updateConsent]', err);
     return res.status(500).json({ error: 'Failed to update consent preferences.' });
@@ -182,8 +431,11 @@ exports.deleteAccount = async (req, res) => {
     const user = req.appUser;
     if (!user) return res.status(401).json({ error: 'Unauthorized' });
 
-    await PasswordResetOtp.destroy({ where: { user_id: user.id } });
-    await user.destroy();
+    await sequelize.transaction(async (t) => {
+      await Lead.update({ user_id: null }, { where: { user_id: user.id }, transaction: t });
+      await PasswordResetOtp.destroy({ where: { user_id: user.id }, transaction: t });
+      await user.destroy({ transaction: t });
+    });
 
     return res.json({ success: true, message: 'Account deleted successfully.' });
   } catch (err) {
@@ -217,7 +469,14 @@ exports.resetPassword = async (req, res) => {
   if (!isFourDigitPin(password)) return res.status(400).json({ error: 'Password must be exactly 4 digits.' });
   await safeUpdateUser(user, { password_hash: await bcrypt.hash(password, 12), last_login_at: new Date() });
   await otp.destroy();
-  return res.json({ success: true, token: signToken(user), user: userPayload(user) });
+  const lead = await Lead.findOne({ where: { user_id: user.id } }).catch(() => null);
+  return res.json({
+    success: true,
+    token: signToken(user),
+    user: userPayload(user, lead),
+    lead_id: lead?.id || null,
+    lead_token: lead?.lead_token || null,
+  });
 };
 
 exports.requireUser = async (req, res, next) => {

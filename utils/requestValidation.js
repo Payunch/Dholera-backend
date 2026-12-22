@@ -1,18 +1,61 @@
 const { z } = require('zod');
 
+const normalizeIndianPhoneInput = (value) => {
+  const digits = String(value ?? '').replace(/\D/g, '').replace(/^0+/, '');
+  if (digits.length === 12 && digits.startsWith('91') && /^[6-9]\d{9}$/.test(digits.slice(2))) {
+    return digits.slice(2);
+  }
+  return digits;
+};
+
 const emailSchema = z.string().trim().toLowerCase().email().max(255);
 const phoneSchema = z.string().trim().regex(/^[6-9]\d{9}$/, 'Enter a valid 10-digit mobile number.');
 const fourDigitPinSchema = z.string().trim().regex(/^\d{4}$/, 'Password must be exactly 4 digits.');
 const sixDigitOtpSchema = z.string().trim().regex(/^\d{6}$/, 'OTP must be exactly 6 digits.');
 
-const signupSchema = z.object({
+const attributionFields = {
+  utm_source: z.string().trim().max(80).optional().default(''),
+  utm_medium: z.string().trim().max(120).optional().default(''),
+  utm_campaign: z.string().trim().max(160).optional().default(''),
+  utm_content: z.string().trim().max(160).optional().default(''),
+  utm_term: z.string().trim().max(160).optional().default(''),
+  gclid: z.string().trim().max(255).optional().default(''),
+  first_touch_source: z.string().trim().max(120).optional().default(''),
+};
+
+const isStrictTrue = (v) => v === true || v === 'true' || v === 1 || v === '1';
+const parseOptionalBoolean = (fallback) => (v) => {
+  if (v === undefined || v === null || v === '') return fallback;
+  if (v === false || v === 'false' || v === 0 || v === '0') return false;
+  if (v === true || v === 'true' || v === 1 || v === '1') return true;
+  return Boolean(v);
+};
+
+const signupSchema = z.preprocess((raw) => {
+  if (!raw || typeof raw !== 'object') return raw;
+  const acceptedTerms = raw.acceptedTerms ?? raw.accepted_terms;
+  const acceptedPrivacy = raw.acceptedPrivacy ?? raw.accepted_privacy;
+  return {
+    ...raw,
+    phone: normalizeIndianPhoneInput(raw.phone),
+    acceptedTerms: isStrictTrue(acceptedTerms),
+    acceptedPrivacy: isStrictTrue(acceptedPrivacy),
+    data_improvement_consent: parseOptionalBoolean(true)(raw.data_improvement_consent),
+  };
+}, z.object({
   name: z.string().trim().min(1, 'Enter your full name.').max(120),
   phone: phoneSchema,
   email: emailSchema,
   password: fourDigitPinSchema,
-  acceptedTerms: z.coerce.boolean().refine((v) => v === true, 'Accept the Terms & Conditions.'),
-  acceptedPrivacy: z.coerce.boolean().refine((v) => v === true, 'Accept the Privacy Policy.'),
-});
+  acceptedTerms: z.boolean().refine((v) => v === true, 'Accept the Terms & Conditions.'),
+  acceptedPrivacy: z.boolean().refine((v) => v === true, 'Accept the Privacy Policy.'),
+  data_improvement_consent: z.boolean().optional().default(true),
+  preferred_language: z.string().trim().max(10).optional().default('en'),
+  preferred_theme: z.string().trim().max(20).optional().default('light'),
+  source: z.string().trim().max(80).optional().default('App Signup'),
+  investor_preferences: z.union([z.string().max(4000), z.record(z.string(), z.any())]).optional(),
+  ...attributionFields,
+}));
 
 const loginSchema = z.object({
   identifier: z.string().trim().min(1, 'Enter your email or mobile number.').max(255),
@@ -30,17 +73,10 @@ const resetPasswordSchema = z.object({
 });
 
 const leadNameSchema = z.string().trim().min(1, 'Name is required.').max(120);
-const leadPhoneSchema = z.string().trim().regex(/^(?:\+?91)?[6-9]\d{9}$/, 'Enter a valid mobile number.');
-
-const attributionFields = {
-  utm_source: z.string().trim().max(80).optional().default(''),
-  utm_medium: z.string().trim().max(120).optional().default(''),
-  utm_campaign: z.string().trim().max(160).optional().default(''),
-  utm_content: z.string().trim().max(160).optional().default(''),
-  utm_term: z.string().trim().max(160).optional().default(''),
-  gclid: z.string().trim().max(255).optional().default(''),
-  first_touch_source: z.string().trim().max(120).optional().default(''),
-};
+const leadPhoneSchema = z.preprocess(
+  (value) => normalizeIndianPhoneInput(value),
+  z.string().trim().regex(/^[6-9]\d{9}$/, 'Enter a valid mobile number.')
+);
 
 const onboardLeadSchema = z.object({
   name: leadNameSchema.optional(),

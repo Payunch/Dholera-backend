@@ -3,9 +3,9 @@ const ExcelJS = require('exceljs');
 async function analyzeExcel() {
     const workbook = new ExcelJS.Workbook();
     // Try both paths just in case
-    const path1 = 'c:/Desktop/JR/Dholera/RiTe Account FR 1.xlsx';
-    const path2 = 'c:/Desktop/JR/Dholera/Dholera-backend/RiTe Account FR 1.xlsx';
-    
+    const path1 = 'c:/Desktop/JR/Dholera/DP Account FR 1.xlsx';
+    const path2 = 'c:/Desktop/JR/Dholera/Dholera-backend/DP Account FR 1.xlsx';
+
     let loaded = false;
     try {
         await workbook.xlsx.readFile(path1);
@@ -20,7 +20,7 @@ async function analyzeExcel() {
             console.error('Could not load Excel file');
         }
     }
-    
+
     if (loaded) {
         workbook.eachSheet((worksheet, sheetId) => {
             console.log(`Sheet ${sheetId}: ${worksheet.name}`);

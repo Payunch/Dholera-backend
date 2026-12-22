@@ -7,7 +7,7 @@ const outputFile = path.join(backendDir, 'Dholera mng FR.xlsx');
 
 async function createExcel() {
     const workbook = new ExcelJS.Workbook();
-    
+
     // Sheet 1: Directory Structure
     const dirSheet = workbook.addWorksheet('Directory Structure');
     dirSheet.columns = [
@@ -16,10 +16,10 @@ async function createExcel() {
         { header: 'File Name', key: 'filename', width: 40 },
         { header: 'Type', key: 'type', width: 15 },
     ];
-    
+
     // Style the header
     dirSheet.getRow(1).font = { bold: true };
-    
+
     function walkDir(dir, folder = '', subfolder = '') {
         const files = fs.readdirSync(dir);
         for (const file of files) {
@@ -27,14 +27,14 @@ async function createExcel() {
             if (file === 'node_modules' || file.startsWith('.') || file === 'data' || file === 'uploads') {
                 continue;
             }
-            
+
             const fullPath = path.join(dir, file);
             const stat = fs.statSync(fullPath);
-            
+
             if (stat.isDirectory()) {
                 let nextFolder = folder;
                 let nextSub = subfolder;
-                
+
                 if (!folder) {
                     nextFolder = file;
                 } else if (!subfolder) {
@@ -42,14 +42,14 @@ async function createExcel() {
                 } else {
                     nextSub = subfolder + '/' + file;
                 }
-                
+
                 dirSheet.addRow({
                     folder: nextFolder,
                     subfolder: nextSub,
                     filename: '',
                     type: 'Directory'
                 });
-                
+
                 walkDir(fullPath, nextFolder, nextSub);
             } else {
                 dirSheet.addRow({
@@ -61,9 +61,9 @@ async function createExcel() {
             }
         }
     }
-    
+
     walkDir(backendDir);
-    
+
     // Sheet 2: Backend Details (MVC mapping)
     const mvcSheet = workbook.addWorksheet('Backend Details');
     mvcSheet.columns = [
@@ -74,7 +74,7 @@ async function createExcel() {
         { header: 'Service File', key: 'service', width: 30 },
     ];
     mvcSheet.getRow(1).font = { bold: true };
-    
+
     // Manually mapping some based on the structure provided by the user
     mvcSheet.addRows([
         { module: 'Authentication', route: 'auth.js', controller: 'authController.js', model: 'UserSession.js', service: 'adminSecurity.js' },
@@ -86,8 +86,8 @@ async function createExcel() {
         { module: 'Analytics', route: 'analytics.js', controller: '', model: 'Analytics.js', service: '' },
         { module: 'System/Settings', route: 'settings.js', controller: '', model: 'Setting.js', service: 'settingsService.js' }
     ]);
-    
-    // Sheet 3: Module Detail (based on RiTe Account FR 1.xlsx format)
+
+    // Sheet 3: Module Detail (based on DP Account FR 1.xlsx format)
     const detailSheet = workbook.addWorksheet('Module Detail');
     detailSheet.columns = [
         { header: 'Sr No', key: 'sr', width: 10 },
@@ -96,7 +96,7 @@ async function createExcel() {
         { header: 'Developer Status', key: 'status', width: 20 },
     ];
     detailSheet.getRow(1).font = { bold: true };
-    
+
     detailSheet.addRows([
         { sr: 1, module: 'Authentication', table: 'UserSessions', status: 'Refactored' },
         { sr: 2, module: 'Leads', table: 'Leads', status: 'Refactored' },

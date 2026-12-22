@@ -268,13 +268,22 @@ router.get('/my-vault', async (req, res) => {
     }
 
     let isJwtVerified = false;
-    if (leadToken && JWT_SECRET) {
+    if (leadToken) {
       try {
-        const payload = jwt.verify(leadToken, JWT_SECRET);
-        if (payload?.role === 'user' || payload?.role === 'admin') {
+        const adminPayload = verifyAccessToken(leadToken);
+        if (adminPayload?.sub && adminPayload?.role === 'admin') {
           isJwtVerified = true;
         }
       } catch (_) {}
+
+      if (!isJwtVerified && JWT_SECRET) {
+        try {
+          const payload = jwt.verify(leadToken, JWT_SECRET);
+          if (payload?.role === 'user' && payload?.sub) {
+            isJwtVerified = true;
+          }
+        } catch (_) {}
+      }
     }
 
     if (isJwtVerified || req.session?.isAdmin) {
@@ -620,20 +629,26 @@ async function watermarkPdfResponse(req, res, pdf, tokenParam) {
     if (accessToken) {
       try {
         const payload = verifyAccessToken(accessToken);
-        if (payload?.sub) isAdmin = true;
+        if (payload?.sub && payload?.role === 'admin') isAdmin = true;
       } catch (e) {}
     }
   }
 
   let jwtPayload = null;
-  if (tokenParam && JWT_SECRET) {
+  if (tokenParam) {
     try {
-      jwtPayload = jwt.verify(tokenParam, JWT_SECRET);
-      if (jwtPayload?.role === 'admin') isAdmin = true;
-      if (jwtPayload?.role === 'user') {
-        appUser = await AppUser.findByPk(jwtPayload.sub);
-      }
+      const adminPayload = verifyAccessToken(tokenParam);
+      if (adminPayload?.sub && adminPayload?.role === 'admin') isAdmin = true;
     } catch (_) {}
+
+    if (!isAdmin && JWT_SECRET) {
+      try {
+        jwtPayload = jwt.verify(tokenParam, JWT_SECRET);
+        if (jwtPayload?.role === 'user' && jwtPayload?.sub) {
+          appUser = await AppUser.findByPk(jwtPayload.sub);
+        }
+      } catch (_) {}
+    }
   }
 
   if (!isAdmin && !appUser && tokenParam) {

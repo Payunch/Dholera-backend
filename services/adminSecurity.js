@@ -152,7 +152,8 @@ const revokeRefreshToken = (refreshToken) => {
 const verifyRefreshToken = (refreshToken) => {
   if (!refreshToken) return null;
   const payload = jwt.verify(refreshToken, REFRESH_SECRET);
-  if (!payload?.jti) return null;
+  if (!payload?.jti || !payload?.sub || payload?.role !== 'admin') return null;
+  if (payload?.typ && payload.typ !== 'refresh') return null;
   const record = refreshTokenStore.get(payload.jti);
   if (!record) return null;
   if (record.username !== payload.sub) return null;
@@ -172,7 +173,14 @@ const rotateRefreshToken = (refreshToken) => {
 
 const verifyAccessToken = (accessToken) => {
   if (!accessToken) return null;
-  return jwt.verify(accessToken, ACCESS_SECRET);
+  const payload = jwt.verify(accessToken, ACCESS_SECRET);
+  if (!payload?.sub || payload?.role !== 'admin') {
+    throw new Error('Unauthorized: admin role required');
+  }
+  if (payload?.typ && payload.typ !== 'access') {
+    throw new Error('Unauthorized: invalid token type');
+  }
+  return payload;
 };
 
 const getBearerToken = (authHeader = '') => {

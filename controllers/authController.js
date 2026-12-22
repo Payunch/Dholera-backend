@@ -368,7 +368,7 @@ exports.verifyToken = (req, res, next) => {
     }
   })();
 
-  if (accessPayload?.sub) {
+  if (accessPayload?.sub && accessPayload?.role === 'admin') {
     req.user = { role: 'admin', username: accessPayload.sub };
     req.authMethod = 'access-token';
     
@@ -387,6 +387,10 @@ exports.verifyToken = (req, res, next) => {
       if (rotated?.accessToken && rotated?.refreshToken) {
         setAuthCookies(res, rotated);
         const refreshedPayload = verifyAccessToken(rotated.accessToken);
+        if (!refreshedPayload?.sub || refreshedPayload?.role !== 'admin') {
+          clearAuthCookies(res);
+          return res.status(401).json({ error: 'Unauthorized' });
+        }
         req.user = { role: 'admin', username: refreshedPayload.sub };
         req.authMethod = 'refresh-token';
         req.authRefreshed = true;

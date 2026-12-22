@@ -26,6 +26,18 @@ class LeadIntelligenceService {
     if (lead.utm_source && lead.utm_source !== 'organic') score += 15; // Ads bonus
     if (lead.returning_visitor) score += 15;
     if (lead.is_pro) score += 50;
+    if (lead.investor_preferences) {
+      try {
+        const prefs = typeof lead.investor_preferences === 'string'
+          ? JSON.parse(lead.investor_preferences)
+          : lead.investor_preferences;
+        if (prefs && typeof prefs === 'object') {
+          score += 15;
+          if (prefs.siteVisitInterest === true) score += 20;
+          if (prefs.budgetRange) score += 10;
+        }
+      } catch (_) {}
+    }
 
     // 2. Page Intent Analysis
     let visitedPages = [];
@@ -95,13 +107,16 @@ class LeadIntelligenceService {
     // Trigger AI Real-time Alert if lead becomes "Hot"
     const parsedProfile = JSON.parse(profile);
     if (score > 150 && oldScore <= 150) {
-      const { maybeNotifyHighInterestLead } = require('./leadNotifications');
-      // Pass the updated lead and a dummy context that forces notification
-      await maybeNotifyHighInterestLead(lead, { 
-        isAiHotTrigger: true,
-        category: parsedProfile.category,
-        topInterests: parsedProfile.topInterests
-      });
+      try {
+        const { maybeNotifyHighInterestLead } = require('./leadNotifications');
+        await maybeNotifyHighInterestLead(lead, { 
+          isAiHotTrigger: true,
+          category: parsedProfile.category,
+          topInterests: parsedProfile.topInterests
+        });
+      } catch (err) {
+        console.error('[LeadIntelligence] Alert notification failed:', err.message);
+      }
     }
 
     return lead;

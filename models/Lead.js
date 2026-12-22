@@ -141,6 +141,14 @@ const Lead = sequelize.define('Lead', {
   first_touch_source: {
     type: DataTypes.STRING,
     allowNull: true
+  },
+  user_id: {
+    type: DataTypes.INTEGER,
+    allowNull: true
+  },
+  investor_preferences: {
+    type: DataTypes.TEXT,
+    allowNull: true
   }
 });
 

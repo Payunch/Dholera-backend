@@ -61,7 +61,12 @@ function formatValidImageUrl(url) {
  * Sends a push notification to a specific FCM token.
  */
 async function sendDirectNotification(token, title, body, data = {}) {
-  if (!serviceAccount || !token) return;
+  if (!serviceAccount) {
+    return { success: false, reason: 'firebase_not_configured' };
+  }
+  if (!token) {
+    return { success: false, reason: 'missing_fcm_token' };
+  }
 
   const formattedImageUrl = formatValidImageUrl(data.imageUrl);
 
@@ -93,7 +98,11 @@ async function sendDirectNotification(token, title, body, data = {}) {
     return { success: true, response };
   } catch (error) {
     console.error('[Notification] Error sending direct:', error);
-    return { success: false, error };
+    return {
+      success: false,
+      reason: error?.code || 'fcm_send_failed',
+      error: error?.message || String(error),
+    };
   }
 }
 
@@ -103,7 +112,10 @@ async function sendDirectNotification(token, title, body, data = {}) {
 async function sendTopicNotification(topic, title, body, data = {}) {
   if (!serviceAccount) {
     console.warn(`[Notification] Cannot send to topic '${topic}': Firebase Service Account not configured.`);
-    return { success: false, error: 'Firebase Service Account missing' };
+    return { success: false, reason: 'firebase_not_configured', error: 'Firebase Service Account missing' };
+  }
+  if (!topic) {
+    return { success: false, reason: 'missing_topic' };
   }
 
   const formattedImageUrl = formatValidImageUrl(data.imageUrl);
@@ -137,7 +149,11 @@ async function sendTopicNotification(topic, title, body, data = {}) {
     return { success: true, response };
   } catch (error) {
     console.error('[Notification] Error sending to topic:', error);
-    return { success: false, error };
+    return {
+      success: false,
+      reason: error?.code || 'fcm_topic_failed',
+      error: error?.message || String(error),
+    };
   }
 }
 

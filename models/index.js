@@ -26,8 +26,11 @@ const EmailSendLog = require('./EmailSendLog');
 Lead.hasMany(PdfView, { foreignKey: 'lead_id' });
 PdfView.belongsTo(Lead, { foreignKey: 'lead_id' });
 
-Lead.hasMany(WhatsAppLog, { foreignKey: 'lead_id' });
-WhatsAppLog.belongsTo(Lead, { foreignKey: 'lead_id' });
+Lead.hasMany(WhatsAppLog, { foreignKey: 'lead_id', onDelete: 'SET NULL' });
+WhatsAppLog.belongsTo(Lead, { foreignKey: 'lead_id', onDelete: 'SET NULL' });
+
+AppUser.hasMany(Lead, { foreignKey: 'user_id', onDelete: 'SET NULL' });
+Lead.belongsTo(AppUser, { foreignKey: 'user_id', onDelete: 'SET NULL' });
 
 PdfDocument.hasMany(PdfView, { foreignKey: 'pdf_id' });
 PdfView.belongsTo(PdfDocument, { foreignKey: 'pdf_id' });

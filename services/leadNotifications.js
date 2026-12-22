@@ -117,18 +117,27 @@ const buildLeadSummary = (lead = {}, context = {}) => {
 
 const sendAdminWhatsAppAlert = async (lead, context = {}) => {
   if (!WHATSAPP_ALERT_NUMBERS.length) {
-    return { sent: false, reason: 'missing_admin_numbers' };
+    return { sent: false, skipped: true, reason: 'missing_admin_numbers' };
   }
 
-  const payloadText = `High-interest lead identified:\n${buildLeadSummary(lead, context)}`;
   const results = [];
 
   for (const phone of WHATSAPP_ALERT_NUMBERS) {
     try {
       const response = await sendLeadAlertOnWhatsapp({ phone, lead });
-      results.push({ phone, sent: response.sent, provider: response.provider, messageId: response.messageId });
+      results.push({
+        phone,
+        sent: Boolean(response?.sent),
+        skipped: Boolean(response?.skipped),
+        status: response?.status || (response?.sent ? 'sent' : 'failed'),
+        provider: response?.provider || null,
+        messageId: response?.messageId || null,
+        errorCode: response?.errorCode || null,
+        category: response?.category || null,
+        error: response?.error || null,
+      });
     } catch (err) {
-      results.push({ phone, sent: false, error: err.message });
+      results.push({ phone, sent: false, status: 'failed', error: err.message });
     }
   }
 
@@ -231,12 +240,20 @@ const maybeSendBehavioralFollowUp = async (lead) => {
         leadId: lead.id,
         messageSent: result.sent,
         messageType: 'automated_followup',
-        templateName
+        templateName,
+        status: result.status,
+        provider: result.provider,
+        recipientPhone: result.recipientPhone,
+        httpStatus: result.httpStatus,
+        errorCode: result.errorCode,
+        errorMessage: result.error,
+        providerMessageId: result.messageId,
+        responsePayload: result.responsePayload,
       });
     }
     return result;
   } catch (err) {
-    return { sent: false, error: err.message };
+    return { sent: false, status: 'failed', error: err.message };
   }
 };
 

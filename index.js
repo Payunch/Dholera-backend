@@ -4,17 +4,19 @@ require('dotenv').config({ path: path.join(__dirname, '.env') });
 // ==========================================
 // PRIORITY 3: GLOBAL CRASH PREVENTION
 // ==========================================
-process.on('uncaughtException', (err) => {
-  console.error('[CRITICAL] Uncaught Exception:', err);
-  console.error('Stack Trace:', err.stack);
-  // Keep server alive, do not exit process
-});
+if (process.env.NODE_ENV !== 'test') {
+  process.on('uncaughtException', (err) => {
+    console.error('[CRITICAL] Uncaught Exception:', err);
+    console.error('Stack Trace:', err.stack);
+    // Keep server alive, do not exit process
+  });
 
-process.on('unhandledRejection', (reason, promise) => {
-  console.error('[CRITICAL] Unhandled Rejection at:', promise);
-  console.error('Reason:', reason);
-  // Keep server alive, do not exit process
-});
+  process.on('unhandledRejection', (reason, promise) => {
+    console.error('[CRITICAL] Unhandled Rejection at:', promise);
+    console.error('Reason:', reason);
+    // Keep server alive, do not exit process
+  });
+}
 // ==========================================
 
 const express = require('express');
@@ -86,7 +88,11 @@ io.on('connection', (socket) => {
         socket.emit('admin_auth_error', { error: 'Unauthorized' });
         return;
       }
-      verifyAccessToken(token);
+      const adminPayload = verifyAccessToken(token);
+      if (!adminPayload?.sub || adminPayload?.role !== 'admin') {
+        socket.emit('admin_auth_error', { error: 'Unauthorized' });
+        return;
+      }
       socket.join('admin_alerts');
       console.log('[Socket] Verified admin joined alert channel');
     } catch (err) {
@@ -147,7 +153,9 @@ app.use((req, res, next) => {
 
 app.use(express.json({ limit: '20mb' })); // Allow large rich-text posts and editor payloads
 app.use(express.urlencoded({ extended: true, limit: '20mb' }));
-app.use(morgan('dev'));
+if (process.env.NODE_ENV !== 'test') {
+  app.use(morgan('dev'));
+}
 app.use(cookieParser());
 
 // Ensure required directories exist
@@ -458,8 +466,154 @@ async function runScheduledAutoBlog(trigger, forceSlot = null) {
   }
 }
 
-// Database Sync and Server Start
-const shouldAlterSchema = process.env.DB_SYNC_ALTER !== 'false';
+// Database Sync and Idempotent Schema Migrations
+const shouldAlterSchema = process.env.NODE_ENV === 'test' ? false : process.env.DB_SYNC_ALTER !== 'false';
+
+async function migrateWhatsAppLogsNullableLeadId() {
+  if (sequelize.getDialect() !== 'sqlite') return;
+
+  const [cols] = await sequelize.query("PRAGMA table_info('WhatsAppLogs');");
+  if (!Array.isArray(cols) || cols.length === 0) return;
+
+  const leadIdCol = cols.find((c) => c.name === 'lead_id');
+  const existingNames = new Set(cols.map((c) => c.name));
+
+  if (leadIdCol && Number(leadIdCol.notnull) === 1) {
+    console.log('[DB] Rebuilding WhatsAppLogs table to make lead_id nullable...');
+    await sequelize.query('PRAGMA foreign_keys = OFF;');
+    try {
+      await sequelize.transaction(async (t) => {
+        await sequelize.query('DROP TABLE IF EXISTS "WhatsAppLogs_new";', { transaction: t });
+        await sequelize.query(`
+          CREATE TABLE "WhatsAppLogs_new" (
+            "id" INTEGER PRIMARY KEY AUTOINCREMENT,
+            "lead_id" INTEGER REFERENCES "Leads" ("id") ON DELETE SET NULL ON UPDATE CASCADE,
+            "message_sent" TINYINT(1) NOT NULL DEFAULT 1,
+            "message_type" VARCHAR(255) NOT NULL DEFAULT 'manual',
+            "template_name" VARCHAR(255),
+            "status" VARCHAR(255) DEFAULT 'clicked',
+            "provider" VARCHAR(255),
+            "recipient_phone" VARCHAR(255),
+            "http_status" INTEGER,
+            "error_code" VARCHAR(255),
+            "error_message" TEXT,
+            "provider_message_id" VARCHAR(255),
+            "response_payload" TEXT,
+            "createdAt" DATETIME NOT NULL,
+            "updatedAt" DATETIME NOT NULL
+          );
+        `, { transaction: t });
+
+        const targetCols = [
+          'id',
+          'lead_id',
+          'message_sent',
+          'message_type',
+          'template_name',
+          'status',
+          'provider',
+          'recipient_phone',
+          'http_status',
+          'error_code',
+          'error_message',
+          'provider_message_id',
+          'response_payload',
+          'createdAt',
+          'updatedAt',
+        ];
+        const selectExprs = targetCols.map((col) => (existingNames.has(col) ? `"${col}"` : `NULL AS "${col}"`));
+        await sequelize.query(
+          `INSERT INTO "WhatsAppLogs_new" (${targetCols.map((c) => `"${c}"`).join(', ')}) SELECT ${selectExprs.join(', ')} FROM "WhatsAppLogs";`,
+          { transaction: t }
+        );
+        await sequelize.query('DROP TABLE "WhatsAppLogs";', { transaction: t });
+        await sequelize.query('ALTER TABLE "WhatsAppLogs_new" RENAME TO "WhatsAppLogs";', { transaction: t });
+      });
+    } finally {
+      await sequelize.query('PRAGMA foreign_keys = ON;');
+    }
+  }
+
+  const whatsAppColumns = [
+    ['provider', 'VARCHAR(255)'],
+    ['recipient_phone', 'VARCHAR(255)'],
+    ['http_status', 'INTEGER'],
+    ['error_code', 'VARCHAR(255)'],
+    ['error_message', 'TEXT'],
+    ['provider_message_id', 'VARCHAR(255)'],
+    ['response_payload', 'TEXT'],
+  ];
+  for (const [column, definition] of whatsAppColumns) {
+    await sequelize.query(`ALTER TABLE WhatsAppLogs ADD COLUMN ${column} ${definition}`).catch(() => { });
+  }
+}
+
+async function ensureSchemaMigrations() {
+  // Manually add columns to SQLite since alter:true often fails
+  try { await sequelize.query('ALTER TABLE Updates ADD COLUMN author VARCHAR(255);'); } catch (e) { }
+  try { await sequelize.query('ALTER TABLE Updates ADD COLUMN tags TEXT;'); } catch (e) { }
+  try { await sequelize.query('ALTER TABLE Updates ADD COLUMN seoTitle VARCHAR(255);'); } catch (e) { }
+  try { await sequelize.query('ALTER TABLE Updates ADD COLUMN seoDescription TEXT;'); } catch (e) { }
+  try { await sequelize.query('ALTER TABLE Updates ADD COLUMN seoKeywords TEXT;'); } catch (e) { }
+  try { await sequelize.query('ALTER TABLE Updates ADD COLUMN slug VARCHAR(120);'); } catch (e) { }
+  try { await sequelize.query('ALTER TABLE Updates ADD COLUMN imageAltText VARCHAR(255);'); } catch (e) { }
+  try { await sequelize.query('ALTER TABLE Updates ADD COLUMN imageTitle VARCHAR(255);'); } catch (e) { }
+  try { await sequelize.query("ALTER TABLE AutoBlogRuns ADD COLUMN contentMode VARCHAR(32) DEFAULT 'web';"); } catch (e) { }
+  try { await sequelize.query('ALTER TABLE Updates ADD COLUMN title_gu VARCHAR(255);'); } catch (e) { }
+  try { await sequelize.query('ALTER TABLE Updates ADD COLUMN content_gu TEXT;'); } catch (e) { }
+  try { await sequelize.query('ALTER TABLE Updates ADD COLUMN title_hi VARCHAR(255);'); } catch (e) { }
+  try { await sequelize.query('ALTER TABLE Updates ADD COLUMN content_hi TEXT;'); } catch (e) { }
+  await sequelize.query("ALTER TABLE Leads ADD COLUMN utm_source VARCHAR(255) DEFAULT 'organic'").catch(() => { });
+  const leadColumns = [
+    ['utm_medium', 'VARCHAR(120)'],
+    ['utm_campaign', 'VARCHAR(160)'],
+    ['utm_content', 'VARCHAR(160)'],
+    ['utm_term', 'VARCHAR(160)'],
+    ['gclid', 'VARCHAR(255)'],
+    ['first_touch_source', 'VARCHAR(120)'],
+    ['user_id', 'INTEGER'],
+    ['investor_preferences', 'TEXT'],
+  ];
+  for (const [column, definition] of leadColumns) {
+    await sequelize.query(`ALTER TABLE Leads ADD COLUMN ${column} ${definition}`).catch(() => { });
+  }
+  await sequelize.query("ALTER TABLE Leads ADD COLUMN score INTEGER DEFAULT 0").catch(() => { });
+  await sequelize.query("ALTER TABLE Updates ADD COLUMN isApproved BOOLEAN DEFAULT 0").catch(() => { });
+  await sequelize.query("ALTER TABLE Updates ADD COLUMN isExclusive BOOLEAN DEFAULT 0").catch(() => { });
+  await sequelize.query("UPDATE Updates SET author = 'Dholera Admin' WHERE author IN ('Auto-Blogger AI', 'Auto-Blogger AI App News')").catch(() => { });
+
+  const appUserColumns = [
+    ['last_login_at', 'DATETIME'],
+    ['last_login_ip', 'VARCHAR(64)'],
+    ['last_login_user_agent', 'TEXT'],
+    ['last_failed_login_at', 'DATETIME'],
+    ['failed_login_attempts', 'INTEGER DEFAULT 0'],
+    ['locked_until', 'DATETIME'],
+    ['signup_ip', 'VARCHAR(64)'],
+    ['signup_user_agent', 'TEXT'],
+    ['accepted_terms_at', 'DATETIME'],
+    ['accepted_privacy_at', 'DATETIME'],
+    ['preferred_language', "VARCHAR(10) DEFAULT 'en'"],
+    ['preferred_theme', "VARCHAR(20) DEFAULT 'light'"],
+    ['fcm_token', 'TEXT'],
+    ['investor_preferences', 'TEXT'],
+    ['onboarding_step', "VARCHAR(40) DEFAULT 'account_created'"],
+    ['onboarding_completed_at', 'DATETIME'],
+  ];
+  for (const [column, definition] of appUserColumns) {
+    await sequelize.query(`ALTER TABLE AppUsers ADD COLUMN ${column} ${definition}`).catch(() => { });
+  }
+
+  await migrateWhatsAppLogsNullableLeadId();
+
+  await sequelize.sync({ alter: shouldAlterSchema });
+  if (ExperimentEvent?.sync) {
+    await ExperimentEvent.sync();
+  }
+  for (const model of [EmailUnsubscribe, EmailCampaign, EmailSendLog]) {
+    if (model?.sync) await model.sync();
+  }
+}
 
 const startServer = async () => {
   const connected = await testConnection();
@@ -469,66 +623,8 @@ const startServer = async () => {
   }
 
   try {
-    // Manually add columns to SQLite since alter:true often fails
-    try { await sequelize.query('ALTER TABLE Updates ADD COLUMN author VARCHAR(255);'); } catch (e) { }
-    try { await sequelize.query('ALTER TABLE Updates ADD COLUMN tags TEXT;'); } catch (e) { }
-    try { await sequelize.query('ALTER TABLE Updates ADD COLUMN seoTitle VARCHAR(255);'); } catch (e) { }
-    try { await sequelize.query('ALTER TABLE Updates ADD COLUMN seoDescription TEXT;'); } catch (e) { }
-    try { await sequelize.query('ALTER TABLE Updates ADD COLUMN seoKeywords TEXT;'); } catch (e) { }
-    // Production keeps DB_SYNC_ALTER=false, so every model field introduced
-    // after the initial SQLite database needs an explicit idempotent patch.
-    try { await sequelize.query('ALTER TABLE Updates ADD COLUMN slug VARCHAR(120);'); } catch (e) { }
-    try { await sequelize.query('ALTER TABLE Updates ADD COLUMN imageAltText VARCHAR(255);'); } catch (e) { }
-    try { await sequelize.query('ALTER TABLE Updates ADD COLUMN imageTitle VARCHAR(255);'); } catch (e) { }
-    try { await sequelize.query("ALTER TABLE AutoBlogRuns ADD COLUMN contentMode VARCHAR(32) DEFAULT 'web';"); } catch (e) { }
-    try { await sequelize.query('ALTER TABLE Updates ADD COLUMN title_gu VARCHAR(255);'); } catch (e) { }
-    try { await sequelize.query('ALTER TABLE Updates ADD COLUMN content_gu TEXT;'); } catch (e) { }
-    try { await sequelize.query('ALTER TABLE Updates ADD COLUMN title_hi VARCHAR(255);'); } catch (e) { }
-    try { await sequelize.query('ALTER TABLE Updates ADD COLUMN content_hi TEXT;'); } catch (e) { }
     console.log('[DB] Running robust schema patches for SQLite...');
-    await sequelize.query("ALTER TABLE Leads ADD COLUMN utm_source VARCHAR(255) DEFAULT 'organic'").catch(() => { });
-    const leadAttributionColumns = [
-      ['utm_medium', 'VARCHAR(120)'],
-      ['utm_campaign', 'VARCHAR(160)'],
-      ['utm_content', 'VARCHAR(160)'],
-      ['utm_term', 'VARCHAR(160)'],
-      ['gclid', 'VARCHAR(255)'],
-      ['first_touch_source', 'VARCHAR(120)'],
-    ];
-    for (const [column, definition] of leadAttributionColumns) {
-      await sequelize.query(`ALTER TABLE Leads ADD COLUMN ${column} ${definition}`).catch(() => { });
-    }
-    await sequelize.query("ALTER TABLE Leads ADD COLUMN score INTEGER DEFAULT 0").catch(() => { });
-    await sequelize.query("ALTER TABLE Updates ADD COLUMN isApproved BOOLEAN DEFAULT 0").catch(() => { });
-    await sequelize.query("ALTER TABLE Updates ADD COLUMN isExclusive BOOLEAN DEFAULT 0").catch(() => { });
-    // Keep the public byline consistent for generated posts. The audit table
-    // retains their automated origin without exposing it to readers.
-    await sequelize.query("UPDATE Updates SET author = 'Dholera Admin' WHERE author IN ('Auto-Blogger AI', 'Auto-Blogger AI App News')");
-    // Older production SQLite databases may predate the user security/audit
-    // fields. Add each optional column before Sequelize inspects the model;
-    // SQLite safely ignores the ALTER when the column already exists.
-    const appUserColumns = [
-      ['last_login_at', 'DATETIME'],
-      ['last_login_ip', 'VARCHAR(64)'],
-      ['last_login_user_agent', 'TEXT'],
-      ['last_failed_login_at', 'DATETIME'],
-      ['failed_login_attempts', 'INTEGER DEFAULT 0'],
-      ['locked_until', 'DATETIME'],
-      ['signup_ip', 'VARCHAR(64)'],
-      ['signup_user_agent', 'TEXT'],
-      ['accepted_terms_at', 'DATETIME'],
-      ['accepted_privacy_at', 'DATETIME'],
-    ];
-    for (const [column, definition] of appUserColumns) {
-      await sequelize.query(`ALTER TABLE AppUsers ADD COLUMN ${column} ${definition}`).catch(() => { });
-    }
-    await sequelize.sync({ alter: shouldAlterSchema });
-    if (ExperimentEvent?.sync) {
-      await ExperimentEvent.sync();
-    }
-    for (const model of [EmailUnsubscribe, EmailCampaign, EmailSendLog]) {
-      if (model?.sync) await model.sync();
-    }
+    await ensureSchemaMigrations();
     console.log(`[DB] Tables synced successfully (Alter: ${shouldAlterSchema}).`);
   } catch (err) {
     console.error('[DB] ❌ Failed to sync tables:', err.message);
@@ -579,7 +675,7 @@ const startServer = async () => {
   });
 };
 
-if (require.main === module) {
+if (require.main === module && process.env.NODE_ENV !== 'test') {
   startServer();
 }
 
@@ -606,12 +702,21 @@ app.use((err, req, res, next) => {
   });
 });
 
-process.on('uncaughtException', (err) => {
-  console.error('[CRITICAL] Uncaught Exception:', err);
-});
+if (process.env.NODE_ENV !== 'test') {
+  process.on('uncaughtException', (err) => {
+    console.error('[CRITICAL] Uncaught Exception:', err);
+  });
 
-process.on('unhandledRejection', (reason, promise) => {
-  console.error('[CRITICAL] Unhandled Rejection at:', promise, 'reason:', reason);
-});
+  process.on('unhandledRejection', (reason, promise) => {
+    console.error('[CRITICAL] Unhandled Rejection at:', promise, 'reason:', reason);
+  });
+}
+
+app.app = app;
+app.sequelize = sequelize;
+app.ensureSchemaMigrations = ensureSchemaMigrations;
+app.startServer = startServer;
+app.server = server;
+app.io = io;
 
 module.exports = app;

@@ -1,6 +1,6 @@
 /**
  * tblMngService.js - Node.js Table Management Service
- * Converted from PHP class/tblmng.php (Rite Mng Backend Concept)
+ * Converted from PHP class/tblmng.php (DP Mng Backend Concept)
  */
 
 const { sequelize } = require('../models');

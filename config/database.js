@@ -95,62 +95,86 @@ if (process.env.DATABASE_URL && process.env.DATABASE_URL.startsWith('postgres'))
   };
   console.log(`[DB] PostgreSQL → ${process.env.DB_HOST || '127.0.0.1'}:5432 / ${process.env.DB_NAME || 'dholera'}`);
 } else {
-  let storagePath = process.env.DATABASE_URL || path.join(__dirname, '../database.sqlite');
+  const isTestEnv = process.env.NODE_ENV === 'test';
+  const rawDbUrl = typeof process.env.DATABASE_URL === 'string' ? process.env.DATABASE_URL.trim() : '';
+  const hasExplicitTestOrMemoryUrl = isTestEnv || rawDbUrl === ':memory:' || Boolean(rawDbUrl);
 
-  const persistentCandidates = [
-    process.env.RAILWAY_VOLUME_MOUNT_PATH ? path.join(process.env.RAILWAY_VOLUME_MOUNT_PATH, 'database.sqlite') : null,
-    '/data/database.sqlite',
-    '/app/data/database.sqlite',
-    path.join(__dirname, '../data/database.sqlite')
-  ].filter(Boolean);
+  let storagePath;
+  let isPersistent = false;
+  let source = 'local-fallback';
 
-  let validatedPath = null;
-  
-  for (const candidate of persistentCandidates) {
-    const dir = path.dirname(candidate);
-    try {
-      // Check if directory exists and is writable
-      if (fs.existsSync(dir)) {
-        fs.accessSync(dir, fs.constants.W_OK);
-        validatedPath = candidate;
-        break;
-      } else {
-        // Try to create it if it's a local project path
-        if (dir.includes('Dholera-backend') || dir.includes('data')) {
+  if (isTestEnv && (!rawDbUrl || rawDbUrl === ':memory:')) {
+    storagePath = ':memory:';
+    source = 'test-memory';
+  } else if (rawDbUrl === ':memory:') {
+    storagePath = ':memory:';
+    source = 'database-url-memory';
+  } else if (hasExplicitTestOrMemoryUrl) {
+    storagePath = rawDbUrl;
+    source = isTestEnv ? 'test-file' : 'database-url';
+    const dir = path.dirname(storagePath);
+    if (dir && dir !== '.' && !fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+  } else {
+    storagePath = path.join(__dirname, '../database.sqlite');
+
+    const persistentCandidates = [
+      process.env.RAILWAY_VOLUME_MOUNT_PATH ? path.join(process.env.RAILWAY_VOLUME_MOUNT_PATH, 'database.sqlite') : null,
+      '/data/database.sqlite',
+      '/app/data/database.sqlite',
+      path.join(__dirname, '../data/database.sqlite')
+    ].filter(Boolean);
+
+    let validatedPath = null;
+
+    for (const candidate of persistentCandidates) {
+      const dir = path.dirname(candidate);
+      try {
+        if (fs.existsSync(dir)) {
+          fs.accessSync(dir, fs.constants.W_OK);
+          validatedPath = candidate;
+          break;
+        } else if (dir.includes('Dholera-backend') || dir.includes('data')) {
           fs.mkdirSync(dir, { recursive: true });
           fs.accessSync(dir, fs.constants.W_OK);
           validatedPath = candidate;
           break;
         }
+      } catch (err) {
+        // Path not suitable, continue to next
       }
-    } catch (err) {
-      // Path not suitable, continue to next
+    }
+
+    if (validatedPath) {
+      storagePath = validatedPath;
+    }
+
+    isPersistent = storagePath.startsWith('/data') || storagePath.includes('RAILWAY');
+    source = isPersistent ? 'persistent-volume' : 'local-fallback';
+
+    if (isPersistent) {
+      console.log(`[DB] Using persistent volume storage at ${storagePath}`);
+    } else if (process.env.NODE_ENV === 'production') {
+      console.warn(`[DB] ⚠️ Production is using local SQLite storage at ${storagePath}.`);
+      console.warn('[DB] DATA WILL BE LOST ON REDEPLOY. Mount a Render Disk at /data to fix this.');
     }
   }
 
-  if (validatedPath) {
-    storagePath = validatedPath;
-  }
-
-  const isPersistent = storagePath.startsWith('/data') || storagePath.includes('RAILWAY');
-  
-  if (isPersistent) {
-    console.log(`[DB] Using persistent volume storage at ${storagePath}`);
-  } else if (process.env.NODE_ENV === 'production') {
-    console.warn(`[DB] ⚠️ Production is using local SQLite storage at ${storagePath}.`);
-    console.warn('[DB] DATA WILL BE LOST ON REDEPLOY. Mount a Render Disk at /data to fix this.');
-  }
+  const isMemory = storagePath === ':memory:';
 
   sequelize = new Sequelize({
     dialect: 'sqlite',
     storage: storagePath,
     logging: false,
-    pool: {
-      max: 10,
-      min: 0,
-      acquire: 30000,
-      idle: 10000
-    },
+    pool: isMemory
+      ? { max: 1, min: 1, idle: 10000 }
+      : {
+          max: 10,
+          min: 0,
+          acquire: 30000,
+          idle: 10000
+        },
     retry: {
       match: [
         /SQLITE_BUSY/
@@ -160,12 +184,14 @@ if (process.env.DATABASE_URL && process.env.DATABASE_URL.startsWith('postgres'))
     }
   });
 
-  // Enable WAL mode for better concurrency
-  sequelize.query('PRAGMA journal_mode=WAL;');
-  
+  // Enable WAL mode for file-backed SQLite concurrency (not needed for :memory:)
+  if (!isMemory) {
+    sequelize.query('PRAGMA journal_mode=WAL;').catch(() => {});
+  }
+
   databaseInfo = {
     mode: 'sqlite',
-    source: isPersistent ? 'persistent-volume' : 'local-fallback',
+    source,
     storagePath,
     persistent: isPersistent
   };
