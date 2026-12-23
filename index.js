@@ -606,6 +606,8 @@ async function ensureSchemaMigrations() {
     ['signup_user_agent', 'TEXT'],
     ['accepted_terms_at', 'DATETIME'],
     ['accepted_privacy_at', 'DATETIME'],
+    ['data_improvement_consent', 'BOOLEAN DEFAULT 1'],
+    ['consent_updated_at', 'DATETIME'],
     ['preferred_language', "VARCHAR(10) DEFAULT 'en'"],
     ['preferred_theme', "VARCHAR(20) DEFAULT 'light'"],
     ['fcm_token', 'TEXT'],
