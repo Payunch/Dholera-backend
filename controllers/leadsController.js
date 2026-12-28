@@ -266,16 +266,32 @@ exports.onboardLead = async (req, res) => {
       return res.status(400).json({ error: 'Invalid phone number format' });
     }
 
-    const enquiryPayload = (budget || preferredZone || plotSize || blogSlug || projectId) ? {
+    // Server-side-only test mode: never controlled by public request parameters
+    const configuredTestPhone = process.env.LEAD_TEST_PHONE
+      ? normalizeIndianPhone(process.env.LEAD_TEST_PHONE)
+      : '';
+    const isServerTestLead =
+      process.env.LEAD_TEST_MODE === 'true' &&
+      Boolean(configuredTestPhone) &&
+      localPhone === configuredTestPhone &&
+      /^\[TEST\]/i.test(name);
+
+    const effectiveSource = isServerTestLead
+      ? (source.endsWith('_test') ? source : `${source}_test`)
+      : source;
+
+    const enquiryPayload = (budget || preferredZone || plotSize || blogSlug || projectId || isServerTestLead) ? {
       ...(budget ? { budget } : {}),
       ...(preferredZone ? { preferredZone } : {}),
       ...(plotSize ? { plotSize } : {}),
       ...(blogSlug ? { blogSlug } : {}),
       ...(projectId ? { projectId } : {}),
       ...(consentAccepted === true ? { consentAcceptedAt: new Date().toISOString() } : {}),
+      ...(isServerTestLead ? { isTest: true } : {}),
     } : null;
 
     const enquirySummaryParts = [];
+    if (isServerTestLead) enquirySummaryParts.push('[TEST RECORD]');
     if (source === 'blog_inline_enquiry') enquirySummaryParts.push('Blog Inline Enquiry');
     if (preferredZone) enquirySummaryParts.push(`Zone: ${preferredZone}`);
     if (budget) enquirySummaryParts.push(`Budget: ${budget}`);
@@ -309,7 +325,7 @@ exports.onboardLead = async (req, res) => {
         name: (!lead.name || lead.name === 'Verified Visitor') ? name : lead.name,
         browserFingerprint: browserFingerprint || lead.browserFingerprint,
         verified: true,
-        source: source === 'blog_inline_enquiry' ? source : (lead.source || source),
+        source: (source === 'blog_inline_enquiry' || isServerTestLead) ? effectiveSource : (lead.source || effectiveSource),
         preferred_language: preferred_language || lead.preferred_language,
         ...(mergedPrefs ? { investor_preferences: mergedPrefs } : {}),
         ...(mergedNotes ? { notes: mergedNotes } : {}),
@@ -329,7 +345,7 @@ exports.onboardLead = async (req, res) => {
         lead_token: leadToken,
         browserFingerprint,
         verified: true,
-        source,
+        source: effectiveSource,
         preferred_language,
         ...(enquiryPayload ? { investor_preferences: JSON.stringify(enquiryPayload) } : {}),
         ...(enquiryNote ? { notes: enquiryNote } : {}),
@@ -371,19 +387,21 @@ exports.onboardLead = async (req, res) => {
       }
 
       try {
-        const { sendAdminNotification } = require('../services/notificationService');
-        await sendAdminNotification(
-          'New User Onboarded',
-          `${lead.name} (${lead.phone}) joined the platform.`,
-          { 
-            type: 'lead_onboard', 
-            lead_id: lead.id.toString(),
-            name: lead.name,
-            phone: lead.phone,
-            source: lead.source || 'Website',
-            createdAt: lead.createdAt.toISOString()
-          }
-        );
+        if (!isServerTestLead) {
+          const { sendAdminNotification } = require('../services/notificationService');
+          await sendAdminNotification(
+            'New User Onboarded',
+            `${lead.name} (${lead.phone}) joined the platform.`,
+            { 
+              type: 'lead_onboard', 
+              lead_id: lead.id.toString(),
+              name: lead.name,
+              phone: lead.phone,
+              source: lead.source || 'Website',
+              createdAt: lead.createdAt.toISOString()
+            }
+          );
+        }
       } catch (e) {
         console.error('[onboardLead.adminNotification]', e.message);
       }

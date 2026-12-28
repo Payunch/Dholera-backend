@@ -8,6 +8,8 @@ const {
   getAdminTokens,
 } = require('./helpers/testApp');
 const { evaluateBlogSeo } = require('../services/blogSeoScorer');
+const notificationService = require('../services/notificationService');
+const { runImport } = require('../scripts/import_static_projects_unverified');
 
 function makeLongArticle(extraHtml = '', wordCountTarget = 1050) {
   const sentence =
@@ -319,6 +321,87 @@ describe('Phase 2.1 Publishing Gate & Conversion Regression Tests', function () 
       expect(verifiedRes.status).to.equal(200);
       expect(verifiedRes.body).to.have.lengthOf(1);
       expect(verifiedRes.body[0].slug).to.equal('verified-tp1-plot');
+    });
+
+    it('imports static projects as unverified so verifiedOnly=true remains empty until approved', async () => {
+      await runImport();
+      const allRes = await request(app).get('/api/content/projects');
+      expect(allRes.status).to.equal(200);
+      expect(allRes.body).to.have.lengthOf(4);
+      expect(allRes.body.every((p) => p.verificationStatus === 'unverified')).to.equal(true);
+
+      const verifiedRes = await request(app).get('/api/content/projects?verifiedOnly=true');
+      expect(verifiedRes.status).to.equal(200);
+      expect(verifiedRes.body).to.deep.equal([]);
+    });
+
+    it('skips admin notification only when server-side LEAD_TEST_MODE + LEAD_TEST_PHONE + [TEST] prefix all match, and ignores public testMode flags', async () => {
+      const originalSendAdmin = notificationService.sendAdminNotification;
+      const savedTestMode = process.env.LEAD_TEST_MODE;
+      const savedTestPhone = process.env.LEAD_TEST_PHONE;
+      let adminNotifyCalls = 0;
+
+      notificationService.sendAdminNotification = async () => {
+        adminNotifyCalls += 1;
+        return { success: true };
+      };
+
+      try {
+        // 1. Public request body testMode=true must NOT bypass notifications when env is off
+        delete process.env.LEAD_TEST_MODE;
+        delete process.env.LEAD_TEST_PHONE;
+
+        const nonTestRes = await request(app)
+          .post('/api/leads/onboard')
+          .send({
+            name: '[TEST] Public Flag Attempt',
+            phone: '9876543213',
+            source: 'blog_inline_enquiry',
+            blogSlug: 'test-blog',
+            consentAccepted: true,
+            testMode: true,
+          });
+        expect(nonTestRes.status).to.equal(200);
+        await waitForAsync(80);
+        expect(adminNotifyCalls).to.equal(1);
+
+        // 2. Server-side LEAD_TEST_MODE=true + matching LEAD_TEST_PHONE + [TEST] prefix skips admin notification
+        process.env.LEAD_TEST_MODE = 'true';
+        process.env.LEAD_TEST_PHONE = '9876543214';
+
+        const testRes = await request(app)
+          .post('/api/leads/onboard')
+          .send({
+            name: '[TEST] Controlled Smoke Buyer',
+            phone: '9876543214',
+            source: 'blog_inline_enquiry',
+            preferredZone: 'TP1',
+            budget: '₹10L–₹20L',
+            plotSize: '100–200 Sq.Yd',
+            blogSlug: 'dholera-tp1-plot-prices',
+            consentAccepted: true,
+          });
+        expect(testRes.status).to.equal(200);
+        await waitForAsync(80);
+        expect(adminNotifyCalls).to.equal(1);
+
+        const { accessToken } = await getAdminTokens();
+        const leadsRes = await request(app)
+          .get('/api/leads')
+          .set('Authorization', `Bearer ${accessToken}`);
+        const leadList = Array.isArray(leadsRes.body) ? leadsRes.body : (leadsRes.body.data || []);
+        const testLead = leadList.find((l) => l.phone === '9876543214');
+        expect(testLead).to.exist;
+        expect(testLead.source).to.equal('blog_inline_enquiry_test');
+        expect(testLead.notes).to.include('[TEST RECORD]');
+        expect(JSON.parse(testLead.investor_preferences).isTest).to.equal(true);
+      } finally {
+        notificationService.sendAdminNotification = originalSendAdmin;
+        if (savedTestMode !== undefined) process.env.LEAD_TEST_MODE = savedTestMode;
+        else delete process.env.LEAD_TEST_MODE;
+        if (savedTestPhone !== undefined) process.env.LEAD_TEST_PHONE = savedTestPhone;
+        else delete process.env.LEAD_TEST_PHONE;
+      }
     });
   });
 });
