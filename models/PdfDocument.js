@@ -26,6 +26,11 @@ const PdfDocument = sequelize.define('PdfDocument', {
     type: DataTypes.BOOLEAN,
     defaultValue: true
   },
+  is_public: {
+    type: DataTypes.BOOLEAN,
+    allowNull: false,
+    defaultValue: false
+  },
   documentDate: {
     type: DataTypes.DATE,
     allowNull: true

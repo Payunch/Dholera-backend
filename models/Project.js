@@ -108,6 +108,30 @@ const Project = sequelize.define('Project', {
     type: DataTypes.STRING,
     allowNull: true
   },
+  developer: {
+    type: DataTypes.STRING,
+    allowNull: true
+  },
+  surveyNumbers: {
+    type: DataTypes.STRING,
+    allowNull: true
+  },
+  totalPlannedPlots: {
+    type: DataTypes.INTEGER,
+    allowNull: true
+  },
+  plotSizeCategories: {
+    type: DataTypes.TEXT,
+    allowNull: true
+  },
+  naPermissions: {
+    type: DataTypes.TEXT,
+    allowNull: true
+  },
+  verificationEvidence: {
+    type: DataTypes.TEXT,
+    allowNull: true
+  },
   portal_id: {
     type: DataTypes.INTEGER,
     allowNull: true,

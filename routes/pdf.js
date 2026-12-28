@@ -199,11 +199,12 @@ async function applyWatermarkToPdf(inputBuffer, userName = 'AUTHORIZED USER', us
 }
 
 
-// GET list of PDFs
+// GET list of public PDFs
 router.get('/list', async (req, res) => {
   try {
     const pdfs = await PdfDocument.findAll({
-      attributes: ['id', 'title', 'category', 'file_path', 'createdAt', 'documentDate'],
+      where: { is_public: true },
+      attributes: ['id', 'title', 'category', 'file_path', 'createdAt', 'documentDate', 'is_public'],
       order: [['id', 'DESC']]
     });
     // Filter out test titles and raw file dumps
@@ -235,20 +236,34 @@ router.get('/list', async (req, res) => {
   }
 });
 
-// POST upload new PDF
+// GET admin list of all PDFs (including non-public)
+router.get('/admin/list', verifyToken, async (req, res) => {
+  try {
+    const pdfs = await PdfDocument.findAll({
+      attributes: ['id', 'title', 'category', 'file_path', 'is_protected', 'is_public', 'createdAt', 'documentDate'],
+      order: [['id', 'DESC']]
+    });
+    res.json(pdfs);
+  } catch (err) {
+    res.status(500).json({ error: 'Unable to load admin PDF list.' });
+  }
+});
+
+// POST upload new PDF (defaults to is_public = false until explicitly published by admin)
 router.post('/upload', verifyToken, upload.single('pdf'), async (req, res) => {
   try {
     if (!req.file) {
       return res.status(400).json({ success: false, error: 'No PDF file uploaded' });
     }
 
-    const { title, category, is_protected, documentDate } = req.body;
+    const { title, category, is_protected, is_public, documentDate } = req.body;
     
     const newPdf = await PdfDocument.create({
       title: title || req.file.originalname,
       category: category || 'General',
       file_path: req.file.path,
       is_protected: is_protected === 'true' || is_protected === true,
+      is_public: is_public === 'true' || is_public === true,
       documentDate: documentDate ? new Date(documentDate) : new Date()
     });
 
@@ -256,6 +271,19 @@ router.post('/upload', verifyToken, upload.single('pdf'), async (req, res) => {
   } catch (err) {
     console.error('[PDF Upload Error]', err);
     res.status(500).json({ success: false, error: 'Unable to upload PDF.' });
+  }
+});
+
+// PATCH explicit admin publication toggle
+router.patch('/:id/visibility', verifyToken, async (req, res) => {
+  try {
+    const pdf = await PdfDocument.findByPk(req.params.id);
+    if (!pdf) return res.status(404).json({ error: 'PDF not found' });
+    const nextPublic = req.body?.is_public === true || req.body?.is_public === 'true' || req.body?.is_public === 1;
+    await pdf.update({ is_public: nextPublic });
+    res.json({ success: true, pdf });
+  } catch (err) {
+    res.status(500).json({ error: 'Unable to update PDF visibility.' });
   }
 });
 
@@ -330,7 +358,11 @@ router.get('/my-vault', async (req, res) => {
     }
 
     // Always include the free trial PDF
-    const freeTrialId = parseInt(process.env.FREE_TRIAL_PDF_ID || '19', 10);
+    if (!pdf.is_public && !isAdmin) {
+    return res.status(403).json({ error: 'This document is restricted and not publicly available.' });
+  }
+
+  const freeTrialId = parseInt(process.env.FREE_TRIAL_PDF_ID || '19', 10);
     if (!unlockedIds.includes(freeTrialId)) {
       unlockedIds.push(freeTrialId);
     }
@@ -653,6 +685,10 @@ async function watermarkPdfResponse(req, res, pdf, tokenParam) {
 
   if (!isAdmin && !appUser && tokenParam) {
     lead = await Lead.findOne({ where: { lead_token: tokenParam } });
+  }
+
+  if (!pdf.is_public && !isAdmin) {
+    return res.status(403).json({ error: 'This document is restricted and not publicly available.' });
   }
 
   const freeTrialId = parseInt(process.env.FREE_TRIAL_PDF_ID || '19', 10);

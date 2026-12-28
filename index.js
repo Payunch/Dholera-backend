@@ -603,10 +603,17 @@ async function ensureSchemaMigrations() {
     ['reraStatus', 'VARCHAR(120)'],
     ['projectUrl', 'VARCHAR(255)'],
     ['whatsappNumber', 'VARCHAR(32)'],
+    ['developer', 'VARCHAR(160)'],
+    ['surveyNumbers', 'VARCHAR(120)'],
+    ['totalPlannedPlots', 'INTEGER'],
+    ['plotSizeCategories', 'TEXT'],
+    ['naPermissions', 'TEXT'],
+    ['verificationEvidence', 'TEXT'],
   ];
   for (const [column, definition] of projectColumns) {
     await sequelize.query(`ALTER TABLE Projects ADD COLUMN ${column} ${definition}`).catch(() => { });
   }
+  await sequelize.query("ALTER TABLE PdfDocuments ADD COLUMN is_public BOOLEAN DEFAULT 1").catch(() => { });
   await sequelize.query("ALTER TABLE Updates ADD COLUMN isApproved BOOLEAN DEFAULT 0").catch(() => { });
   await sequelize.query("ALTER TABLE Updates ADD COLUMN isExclusive BOOLEAN DEFAULT 0").catch(() => { });
   await sequelize.query("UPDATE Updates SET author = 'Dholera Admin' WHERE author IN ('Auto-Blogger AI', 'Auto-Blogger AI App News')").catch(() => { });
