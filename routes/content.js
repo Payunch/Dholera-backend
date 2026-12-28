@@ -13,7 +13,11 @@ const publicCache = (req, res, next) => {
 // GET all projects
 router.get('/projects', publicCache, async (req, res) => {
   try {
-    const projects = await Project.findAll({ order: [['createdAt', 'DESC']] });
+    const where = {};
+    if (req.query.verifiedOnly === 'true') {
+      where.verificationStatus = 'verified';
+    }
+    const projects = await Project.findAll({ where, order: [['createdAt', 'DESC']] });
     res.json(projects);
   } catch (err) {
     res.status(500).json({ error: 'Unable to complete this action right now.' });

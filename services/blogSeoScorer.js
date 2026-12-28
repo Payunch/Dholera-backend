@@ -114,6 +114,141 @@ function extractFaqQuestions(html = '') {
  * Deterministic 100-point 18-rule blog SEO evaluator aligned with
  * Dholera-frontend/src/features/admin/utils/seoScore.js and BLOGANTIGRAVITY.TXT.
  */
+const VALID_SOURCE_STATUSES = new Set([
+  'verified',
+  'secondary',
+  'developer',
+  'market_asking',
+  'unverified',
+]);
+
+function hasMajorNumericalClaims(cleanText = '') {
+  return /(?:₹\s?\d[\d,]*(?:\.\d+)?|\d+(?:\.\d+)?\s*%|\d+\s*MW|\d[\d,]*\s*(?:crore|lakh|km|sq\.?\s*yd|acre))/i.test(cleanText);
+}
+
+function validateSourceRegister(sourceRegister = [], cleanText = '') {
+  const entries = Array.isArray(sourceRegister) ? sourceRegister : [];
+  const blockers = [];
+  const warnings = [];
+  const hasClaims = hasMajorNumericalClaims(cleanText);
+
+  if (hasClaims && entries.length === 0) {
+    blockers.push({
+      code: 'missing_source_register',
+      message: 'Missing structured sourceRegister for numerical/infrastructure claims.'
+    });
+    return { valid: false, blockers, warnings, verifiedCount: 0 };
+  }
+
+  let verifiedCount = 0;
+  const nowMs = Date.now();
+  const maxAgeMs = 180 * 24 * 60 * 60 * 1000;
+
+  for (let i = 0; i < entries.length; i += 1) {
+    const entry = entries[i] || {};
+    const status = String(entry.status || '').trim().toLowerCase();
+    const url = String(entry.sourceUrl || '').trim();
+    const hasValidUrl = /^https?:\/\/.+/i.test(url);
+
+    if (!entry.claim || !entry.sourceName || !hasValidUrl) {
+      blockers.push({
+        code: 'incomplete_source_entry',
+        message: `Source entry #${i + 1} is missing claim, sourceName, or valid sourceUrl.`
+      });
+      continue;
+    }
+
+    if (!VALID_SOURCE_STATUSES.has(status) || status === 'unverified') {
+      blockers.push({
+        code: 'unverified_source_claim',
+        message: `Source claim "${String(entry.claim).slice(0, 60)}" is unverified.`
+      });
+      continue;
+    }
+
+    if (entry.publishedDate) {
+      const pubMs = new Date(entry.publishedDate).getTime();
+      if (!Number.isNaN(pubMs) && (nowMs - pubMs) > maxAgeMs) {
+        warnings.push({
+          code: 'stale_source_date',
+          message: `Source for "${String(entry.claim).slice(0, 50)}" is older than 180 days (${entry.publishedDate}).`
+        });
+      }
+    }
+
+    verifiedCount += 1;
+  }
+
+  return {
+    valid: blockers.length === 0,
+    blockers,
+    warnings,
+    verifiedCount
+  };
+}
+
+function evaluateTranslationParity(englishWordCount = 0, { content_gu = '', content_hi = '' } = {}) {
+  const minRequiredWords = Math.round(englishWordCount * 0.6);
+  const issues = [];
+
+  const checkLang = (lang, html) => {
+    const raw = String(html || '').trim();
+    if (!raw) return;
+    const text = stripHtml(raw);
+    const words = text ? text.split(/\s+/).filter(Boolean) : [];
+    if (englishWordCount >= 100 && words.length < minRequiredWords) {
+      issues.push({
+        lang,
+        wordCount: words.length,
+        minRequiredWords,
+        reason: `${lang.toUpperCase()} translation has ${words.length} words (minimum 60% rule requires ${minRequiredWords}).`
+      });
+    }
+  };
+
+  checkLang('gu', content_gu);
+  checkLang('hi', content_hi);
+
+  return {
+    minRequiredWords,
+    translationBlocked: issues.length > 0,
+    issues
+  };
+}
+
+function detectImageCaptionIssues(html = '', imageAltText = '') {
+  const blockers = [];
+  const warnings = [];
+  const rawHtml = String(html || '');
+
+  if (!String(imageAltText || '').trim()) {
+    warnings.push({
+      code: 'missing_image_alt',
+      message: 'Cover image ALT text is missing.'
+    });
+  }
+
+  const figcaptions = [...rawHtml.matchAll(/<figcaption\b[^>]*>([\s\S]*?)<\/figcaption>/gi)]
+    .map((m) => stripHtml(m[1]).trim())
+    .filter(Boolean);
+
+  const hasAiGeneratedImages = /auto-?generated|conceptual|ai[- ]generated|dholera_news_/i.test(rawHtml);
+  if (hasAiGeneratedImages) {
+    for (const caption of figcaptions) {
+      const claimsActualSitePhoto = /\b(?:actual|live|real|site\s+photo|on-site\s+photograph)\b/i.test(caption);
+      const disclosesConcept = /\b(?:conceptual|illustration|illustrative|artist|render)\b/i.test(caption);
+      if (claimsActualSitePhoto && !disclosesConcept) {
+        blockers.push({
+          code: 'misleading_image_caption',
+          message: `Caption "${caption.slice(0, 60)}" presents a conceptual render as an actual site photo.`
+        });
+      }
+    }
+  }
+
+  return { blockers, warnings };
+}
+
 function evaluateBlogSeo({
   title = '',
   content = '',
@@ -124,7 +259,13 @@ function evaluateBlogSeo({
   slug = '',
   imageUrl = '',
   imageAltText = '',
-  tags = ''
+  tags = '',
+  sourceRegister = null,
+  author = '',
+  publishedAt = null,
+  content_gu = '',
+  content_hi = '',
+  existingSlugs = []
 } = {}) {
   const safeTitle = String(title || '').trim();
   const safeContent = String(content || '').trim();
@@ -314,6 +455,65 @@ function evaluateBlogSeo({
   const missingItems = failed.map(c => c.label.slice(0, 120));
   const improvements = failed.map(c => c.improvement.slice(0, 120));
 
+  const blockers = [];
+  const warnings = [];
+
+  const isDateSpecificKeyword = /\b\d{1,2}\s+(?:january|february|march|april|may|june|july|august|september|october|november|december)\s+20\d{2}\b/i.test(keyword);
+  if (isDateSpecificKeyword && keywordMatches > 6) {
+    warnings.push({
+      code: 'date_keyword_repetition',
+      message: `Exact date keyword "${keyword}" repeated ${keywordMatches} times (>6 threshold).`
+    });
+  } else if (density > 1.5) {
+    warnings.push({
+      code: 'high_keyword_density',
+      message: `Keyword density is ${density.toFixed(2)}% (>1.5% review threshold).`
+    });
+  }
+
+  if (!String(author || '').trim()) {
+    warnings.push({
+      code: 'missing_author',
+      message: 'Article author is missing.'
+    });
+  }
+
+  if (publishedAt !== undefined && publishedAt !== null && String(publishedAt).trim() === '') {
+    warnings.push({
+      code: 'missing_date',
+      message: 'Article publish date is missing.'
+    });
+  }
+
+  if (Array.isArray(existingSlugs) && safeSlug && existingSlugs.includes(safeSlug)) {
+    warnings.push({
+      code: 'duplicate_article_intent',
+      message: `Slug "${safeSlug}" already exists in archive; review for duplicate intent.`
+    });
+  }
+
+  const captionAudit = detectImageCaptionIssues(safeContent, safeImageAltText);
+  blockers.push(...captionAudit.blockers);
+  warnings.push(...captionAudit.warnings);
+
+  const sourceAudit = sourceRegister !== null
+    ? validateSourceRegister(sourceRegister, cleanContent)
+    : { valid: true, blockers: [], warnings: [], verifiedCount: 0 };
+  blockers.push(...sourceAudit.blockers);
+  warnings.push(...sourceAudit.warnings);
+
+  const translationAudit = evaluateTranslationParity(wordCount, { content_gu, content_hi });
+  if (translationAudit.translationBlocked) {
+    warnings.push({
+      code: 'incomplete_translation',
+      message: translationAudit.issues.map((i) => i.reason).join(' ')
+    });
+  }
+
+  const decisionStatus = blockers.length > 0
+    ? 'block'
+    : (warnings.length > 0 ? 'review' : 'pass');
+
   return {
     score,
     checks,
@@ -326,7 +526,15 @@ function evaluateBlogSeo({
     faqQuestions,
     keyword,
     missingItems,
-    improvements
+    improvements,
+    qualityDecision: {
+      status: decisionStatus,
+      blockers,
+      warnings,
+      translationBlocked: translationAudit.translationBlocked,
+      translationIssues: translationAudit.issues,
+      sourceVerifiedCount: sourceAudit.verifiedCount
+    }
   };
 }
 
@@ -334,9 +542,13 @@ module.exports = {
   OWNED_DOMAIN_REGEX,
   containsKeyword,
   countLinks,
+  detectImageCaptionIssues,
   evaluateBlogSeo,
+  evaluateTranslationParity,
   extractFaqQuestions,
+  hasMajorNumericalClaims,
   makeSlug,
   normalizeFocusKeyword,
-  stripHtml
+  stripHtml,
+  validateSourceRegister
 };

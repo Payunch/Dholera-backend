@@ -63,6 +63,51 @@ const Project = sequelize.define('Project', {
     type: DataTypes.STRING,
     allowNull: true
   },
+  verificationStatus: {
+    type: DataTypes.STRING,
+    allowNull: false,
+    defaultValue: 'unverified'
+  },
+  lastVerifiedAt: {
+    type: DataTypes.DATE,
+    allowNull: true
+  },
+  lastPriceUpdatedAt: {
+    type: DataTypes.DATE,
+    allowNull: true
+  },
+  tpZone: {
+    type: DataTypes.STRING,
+    allowNull: true
+  },
+  priceMin: {
+    type: DataTypes.INTEGER,
+    allowNull: true
+  },
+  priceMax: {
+    type: DataTypes.INTEGER,
+    allowNull: true
+  },
+  naStatus: {
+    type: DataTypes.STRING,
+    allowNull: true
+  },
+  formFStatus: {
+    type: DataTypes.STRING,
+    allowNull: true
+  },
+  reraStatus: {
+    type: DataTypes.STRING,
+    allowNull: true
+  },
+  projectUrl: {
+    type: DataTypes.STRING,
+    allowNull: true
+  },
+  whatsappNumber: {
+    type: DataTypes.STRING,
+    allowNull: true
+  },
   portal_id: {
     type: DataTypes.INTEGER,
     allowNull: true,

@@ -591,6 +591,22 @@ async function ensureSchemaMigrations() {
     await sequelize.query(`ALTER TABLE Leads ADD COLUMN ${column} ${definition}`).catch(() => { });
   }
   await sequelize.query("ALTER TABLE Leads ADD COLUMN score INTEGER DEFAULT 0").catch(() => { });
+  const projectColumns = [
+    ['verificationStatus', "VARCHAR(32) DEFAULT 'unverified'"],
+    ['lastVerifiedAt', 'DATETIME'],
+    ['lastPriceUpdatedAt', 'DATETIME'],
+    ['tpZone', 'VARCHAR(64)'],
+    ['priceMin', 'INTEGER'],
+    ['priceMax', 'INTEGER'],
+    ['naStatus', 'VARCHAR(120)'],
+    ['formFStatus', 'VARCHAR(120)'],
+    ['reraStatus', 'VARCHAR(120)'],
+    ['projectUrl', 'VARCHAR(255)'],
+    ['whatsappNumber', 'VARCHAR(32)'],
+  ];
+  for (const [column, definition] of projectColumns) {
+    await sequelize.query(`ALTER TABLE Projects ADD COLUMN ${column} ${definition}`).catch(() => { });
+  }
   await sequelize.query("ALTER TABLE Updates ADD COLUMN isApproved BOOLEAN DEFAULT 0").catch(() => { });
   await sequelize.query("ALTER TABLE Updates ADD COLUMN isExclusive BOOLEAN DEFAULT 0").catch(() => { });
   await sequelize.query("UPDATE Updates SET author = 'Dholera Admin' WHERE author IN ('Auto-Blogger AI', 'Auto-Blogger AI App News')").catch(() => { });

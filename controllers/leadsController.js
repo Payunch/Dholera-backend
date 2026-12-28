@@ -244,10 +244,20 @@ exports.onboardLead = async (req, res) => {
     const browserFingerprint = cleanText(req.body?.browserFingerprint, 120);
     const sessionId = cleanText(req.body?.sessionId, 100);
     const preferred_language = cleanText(req.body?.preferred_language, 5) || 'en';
+    const budget = cleanText(req.body?.budget, 64);
+    const preferredZone = cleanText(req.body?.preferredZone, 80);
+    const plotSize = cleanText(req.body?.plotSize, 64);
+    const blogSlug = cleanText(req.body?.blogSlug, 160);
+    const projectId = req.body?.projectId ? cleanText(String(req.body.projectId), 64) : '';
+    const consentAccepted = req.body?.consentAccepted;
     const attribution = extractAttribution(req.body, 'organic');
 
     if (!phone) {
       return res.status(400).json({ error: 'Phone Number is required' });
+    }
+
+    if (source === 'blog_inline_enquiry' && consentAccepted !== true) {
+      return res.status(400).json({ error: 'Please accept the privacy policy and contact consent.' });
     }
 
     const localPhone = normalizeIndianPhone(phone);
@@ -256,15 +266,53 @@ exports.onboardLead = async (req, res) => {
       return res.status(400).json({ error: 'Invalid phone number format' });
     }
 
+    const enquiryPayload = (budget || preferredZone || plotSize || blogSlug || projectId) ? {
+      ...(budget ? { budget } : {}),
+      ...(preferredZone ? { preferredZone } : {}),
+      ...(plotSize ? { plotSize } : {}),
+      ...(blogSlug ? { blogSlug } : {}),
+      ...(projectId ? { projectId } : {}),
+      ...(consentAccepted === true ? { consentAcceptedAt: new Date().toISOString() } : {}),
+    } : null;
+
+    const enquirySummaryParts = [];
+    if (source === 'blog_inline_enquiry') enquirySummaryParts.push('Blog Inline Enquiry');
+    if (preferredZone) enquirySummaryParts.push(`Zone: ${preferredZone}`);
+    if (budget) enquirySummaryParts.push(`Budget: ${budget}`);
+    if (plotSize) enquirySummaryParts.push(`Plot Size: ${plotSize}`);
+    if (blogSlug) enquirySummaryParts.push(`Blog: ${blogSlug}`);
+    if (projectId) enquirySummaryParts.push(`Project ID: ${projectId}`);
+    const enquiryNote = enquirySummaryParts.length > 0
+      ? `[${new Date().toISOString().slice(0, 10)}] ${enquirySummaryParts.join(' | ')}`
+      : '';
+
     // Find or create lead (deduplicating phone variants & linking AppUser if present)
     let lead = await findMatchingLead({ phone: localPhone });
-    
+    let isDuplicateEnquiry = false;
+
     if (lead) {
-      await lead.update({ 
+      let existingPrefs = {};
+      try {
+        existingPrefs = lead.investor_preferences ? JSON.parse(lead.investor_preferences) : {};
+      } catch {
+        existingPrefs = {};
+      }
+      if (blogSlug && existingPrefs.blogSlug === blogSlug && source === 'blog_inline_enquiry') {
+        isDuplicateEnquiry = true;
+      }
+      const mergedPrefs = enquiryPayload ? JSON.stringify({ ...existingPrefs, ...enquiryPayload }) : lead.investor_preferences;
+      const mergedNotes = enquiryNote
+        ? (lead.notes ? `${lead.notes}\n${enquiryNote}` : enquiryNote)
+        : lead.notes;
+
+      await lead.update({
         name: (!lead.name || lead.name === 'Verified Visitor') ? name : lead.name,
         browserFingerprint: browserFingerprint || lead.browserFingerprint,
         verified: true,
+        source: source === 'blog_inline_enquiry' ? source : (lead.source || source),
         preferred_language: preferred_language || lead.preferred_language,
+        ...(mergedPrefs ? { investor_preferences: mergedPrefs } : {}),
+        ...(mergedNotes ? { notes: mergedNotes } : {}),
         ...(attribution.utm_source && attribution.utm_source !== 'organic' && { utm_source: attribution.utm_source }),
         ...(attribution.utm_medium && { utm_medium: attribution.utm_medium }),
         ...(attribution.utm_campaign && { utm_campaign: attribution.utm_campaign }),
@@ -283,6 +331,8 @@ exports.onboardLead = async (req, res) => {
         verified: true,
         source,
         preferred_language,
+        ...(enquiryPayload ? { investor_preferences: JSON.stringify(enquiryPayload) } : {}),
+        ...(enquiryNote ? { notes: enquiryNote } : {}),
         ...attribution,
         first_touch_source: attribution.first_touch_source || attribution.utm_source,
       });
@@ -295,7 +345,8 @@ exports.onboardLead = async (req, res) => {
       success: true,
       lead_token: lead.lead_token,
       name: lead.name,
-      phone: lead.phone
+      phone: lead.phone,
+      duplicate: isDuplicateEnquiry,
     });
 
     setImmediate(async () => {

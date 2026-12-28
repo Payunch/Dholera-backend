@@ -85,6 +85,12 @@ const onboardLeadSchema = z.object({
   browserFingerprint: z.string().trim().max(120).optional().default(''),
   sessionId: z.string().trim().max(100).optional().default(''),
   preferred_language: z.string().trim().max(5).optional().default('en'),
+  budget: z.string().trim().max(64).optional().default(''),
+  preferredZone: z.string().trim().max(80).optional().default(''),
+  plotSize: z.string().trim().max(64).optional().default(''),
+  blogSlug: z.string().trim().max(160).optional().default(''),
+  projectId: z.union([z.number().int().positive(), z.string().trim().max(64)]).optional().nullable(),
+  consentAccepted: z.boolean().optional(),
   ...attributionFields,
 });
 
