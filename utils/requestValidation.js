@@ -89,6 +89,8 @@ const onboardLeadSchema = z.object({
   preferredZone: z.string().trim().max(80).optional().default(''),
   plotSize: z.string().trim().max(64).optional().default(''),
   blogSlug: z.string().trim().max(160).optional().default(''),
+  projectSlug: z.string().trim().max(160).optional().default(''),
+  plotCategory: z.string().trim().max(120).optional().default(''),
   projectId: z.union([z.number().int().positive(), z.string().trim().max(64)]).optional().nullable(),
   consentAccepted: z.boolean().optional(),
   ...attributionFields,

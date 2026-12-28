@@ -325,6 +325,63 @@ describe('Phase 2.1 Publishing Gate & Conversion Regression Tests', function () 
       expect(verifiedRes.body[0].slug).to.equal('verified-tp1-plot');
     });
 
+    it('requires consent for project_detail_enquiry and records projectSlug, plotCategory, and projectId while preserving prior notes', async () => {
+      const noConsentRes = await request(app)
+        .post('/api/leads/onboard')
+        .send({
+          name: 'Project Buyer',
+          phone: '9876543217',
+          source: 'project_detail_enquiry',
+          projectSlug: 'mangalam-aero-vista',
+          plotCategory: 'Boutique',
+          consentAccepted: false,
+        });
+      expect(noConsentRes.status).to.equal(400);
+
+      // First submit a blog enquiry
+      await request(app)
+        .post('/api/leads/onboard')
+        .send({
+          name: 'Project Buyer',
+          phone: '9876543217',
+          source: 'blog_inline_enquiry',
+          blogSlug: 'dholera-tp1-plot-prices',
+          consentAccepted: true,
+        });
+
+      // Then submit a project_detail_enquiry from the same phone
+      const projRes = await request(app)
+        .post('/api/leads/onboard')
+        .send({
+          name: 'Project Buyer',
+          phone: '9876543217',
+          source: 'project_detail_enquiry',
+          projectId: 5,
+          projectSlug: 'mangalam-aero-vista',
+          plotCategory: 'Signature',
+          budget: '₹20L–₹40L',
+          consentAccepted: true,
+        });
+      expect(projRes.status).to.equal(200);
+
+      const { accessToken } = await getAdminTokens();
+      const leadsRes = await request(app)
+        .get('/api/leads')
+        .set('Authorization', `Bearer ${accessToken}`);
+      const leadList = Array.isArray(leadsRes.body) ? leadsRes.body : (leadsRes.body.data || []);
+      const lead = leadList.find((l) => l.phone === '9876543217');
+      expect(lead).to.exist;
+      expect(lead.source).to.equal('project_detail_enquiry');
+      expect(lead.notes).to.include('dholera-tp1-plot-prices');
+      expect(lead.notes).to.include('Project: mangalam-aero-vista');
+      expect(lead.notes).to.include('Category: Signature');
+
+      const prefs = JSON.parse(lead.investor_preferences);
+      expect(prefs.projectSlug).to.equal('mangalam-aero-vista');
+      expect(prefs.plotCategory).to.equal('Signature');
+      expect(prefs.projectId).to.equal('5');
+    });
+
     it('imports static projects as unverified so verifiedOnly=true remains empty until approved', async () => {
       await runImport();
       const allRes = await request(app).get('/api/content/projects');

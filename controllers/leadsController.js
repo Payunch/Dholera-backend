@@ -248,6 +248,8 @@ exports.onboardLead = async (req, res) => {
     const preferredZone = cleanText(req.body?.preferredZone, 80);
     const plotSize = cleanText(req.body?.plotSize, 64);
     const blogSlug = cleanText(req.body?.blogSlug, 160);
+    const projectSlug = cleanText(req.body?.projectSlug, 160);
+    const plotCategory = cleanText(req.body?.plotCategory, 120);
     const projectId = req.body?.projectId ? cleanText(String(req.body.projectId), 64) : '';
     const consentAccepted = req.body?.consentAccepted;
     const attribution = extractAttribution(req.body, 'organic');
@@ -256,7 +258,7 @@ exports.onboardLead = async (req, res) => {
       return res.status(400).json({ error: 'Phone Number is required' });
     }
 
-    if (source === 'blog_inline_enquiry' && consentAccepted !== true) {
+    if ((source === 'blog_inline_enquiry' || source === 'project_detail_enquiry') && consentAccepted !== true) {
       return res.status(400).json({ error: 'Please accept the privacy policy and contact consent.' });
     }
 
@@ -280,11 +282,13 @@ exports.onboardLead = async (req, res) => {
       ? (source.endsWith('_test') ? source : `${source}_test`)
       : source;
 
-    const enquiryPayload = (budget || preferredZone || plotSize || blogSlug || projectId || isServerTestLead) ? {
+    const enquiryPayload = (budget || preferredZone || plotSize || blogSlug || projectSlug || plotCategory || projectId || isServerTestLead) ? {
       ...(budget ? { budget } : {}),
       ...(preferredZone ? { preferredZone } : {}),
       ...(plotSize ? { plotSize } : {}),
       ...(blogSlug ? { blogSlug } : {}),
+      ...(projectSlug ? { projectSlug } : {}),
+      ...(plotCategory ? { plotCategory } : {}),
       ...(projectId ? { projectId } : {}),
       ...(consentAccepted === true ? { consentAcceptedAt: new Date().toISOString() } : {}),
       ...(isServerTestLead ? { isTest: true } : {}),
@@ -293,10 +297,13 @@ exports.onboardLead = async (req, res) => {
     const enquirySummaryParts = [];
     if (isServerTestLead) enquirySummaryParts.push('[TEST RECORD]');
     if (source === 'blog_inline_enquiry') enquirySummaryParts.push('Blog Inline Enquiry');
+    if (source === 'project_detail_enquiry') enquirySummaryParts.push('Project Detail Enquiry');
     if (preferredZone) enquirySummaryParts.push(`Zone: ${preferredZone}`);
     if (budget) enquirySummaryParts.push(`Budget: ${budget}`);
     if (plotSize) enquirySummaryParts.push(`Plot Size: ${plotSize}`);
+    if (plotCategory) enquirySummaryParts.push(`Category: ${plotCategory}`);
     if (blogSlug) enquirySummaryParts.push(`Blog: ${blogSlug}`);
+    if (projectSlug) enquirySummaryParts.push(`Project: ${projectSlug}`);
     if (projectId) enquirySummaryParts.push(`Project ID: ${projectId}`);
     const enquiryNote = enquirySummaryParts.length > 0
       ? `[${new Date().toISOString().slice(0, 10)}] ${enquirySummaryParts.join(' | ')}`
@@ -336,11 +343,12 @@ exports.onboardLead = async (req, res) => {
         ? (lead.notes ? `${lead.notes}\n${enquiryNote}` : enquiryNote)
         : lead.notes;
 
+      const isInlineEnquirySource = source === 'blog_inline_enquiry' || source === 'project_detail_enquiry';
       await lead.update({
         name: (!lead.name || lead.name === 'Verified Visitor') ? name : lead.name,
         browserFingerprint: browserFingerprint || lead.browserFingerprint,
         verified: true,
-        source: (source === 'blog_inline_enquiry' || isServerTestLead) ? effectiveSource : (lead.source || effectiveSource),
+        source: (isInlineEnquirySource || isServerTestLead) ? effectiveSource : (lead.source || effectiveSource),
         preferred_language: preferred_language || lead.preferred_language,
         ...(mergedPrefs ? { investor_preferences: mergedPrefs } : {}),
         ...(mergedNotes ? { notes: mergedNotes } : {}),
