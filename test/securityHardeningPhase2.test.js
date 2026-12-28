@@ -74,6 +74,27 @@ describe('Security Hardening Phase 2 — Mass Assignment, Clearance Draft Abuse,
       expect(goodPutRes.status).to.equal(200);
       expect(goodPutRes.body.project.name).to.equal('Updated Project');
 
+      // Exact Flutter project_editor_page.dart PUT payload shape
+      const flutterPutRes = await request(app)
+        .put(`/api/content/projects/${projectId}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          name: 'Flutter Updated Project',
+          slug: 'valid-project',
+          category: 'Residential',
+          taglineKey: 'valid_tag',
+          descKey: 'valid_desc',
+          plotSizes: '',
+          offering: '',
+          roadWidth: '',
+          zoning: '',
+          status: '',
+          reraApproved: false,
+          image: '',
+        });
+      expect(flutterPutRes.status).to.equal(200);
+      expect(flutterPutRes.body.project.name).to.equal('Flutter Updated Project');
+
       const delRes = await request(app)
         .delete(`/api/content/projects/${projectId}`)
         .set('Authorization', `Bearer ${adminToken}`);
@@ -109,6 +130,20 @@ describe('Security Hardening Phase 2 — Mass Assignment, Clearance Draft Abuse,
         .set('Authorization', `Bearer ${adminToken}`)
         .send({ id: 1, title: 'Mutated' });
       expect(badUpdate.status).to.equal(400);
+
+      // Exact Flutter tp_map_editor_page.dart PUT payload shape
+      const flutterTpUpdate = await request(app)
+        .put(`/api/content/tp-maps/${goodCreate.body.map.id}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          title: 'TP 99 Updated',
+          tp_id: 'TP-99',
+          area: '100 sq km',
+          focus: 'Residential',
+          badges: [{ text: 'NA Clear', type: 'success' }],
+        });
+      expect(flutterTpUpdate.status).to.equal(200);
+      expect(flutterTpUpdate.body.map.title).to.equal('TP 99 Updated');
     });
   });
 
