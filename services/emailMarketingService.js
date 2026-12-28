@@ -40,7 +40,7 @@ function verifyUnsubscribeToken(token = '') {
 async function getAudienceRecipients(segment = 'all') {
   const [leads, appUsers, unsubs] = await Promise.all([
     (segment === 'all' || segment === 'leads')
-      ? Lead.findAll({ attributes: ['name', 'email', 'source', 'createdAt'], where: { email: { [Op.ne]: null } }, raw: true })
+      ? Lead.findAll({ attributes: ['name', 'email', 'source', 'investor_preferences', 'createdAt'], where: { email: { [Op.ne]: null } }, raw: true })
       : [],
     (segment === 'all' || segment === 'app_users')
       ? AppUser.findAll({ attributes: ['name', 'email', 'createdAt'], where: { email: { [Op.ne]: null } }, raw: true })
@@ -63,7 +63,16 @@ async function getAudienceRecipients(segment = 'all') {
     }
   };
 
-  for (const l of leads) addContact(l.email, l.name, 'lead');
+  for (const l of leads) {
+    if (String(l.source || '').endsWith('_test')) continue;
+    if (/^\[TEST\]/i.test(String(l.name || '').trim())) continue;
+    let isTestPref = false;
+    try {
+      isTestPref = Boolean(l.investor_preferences && JSON.parse(l.investor_preferences)?.isTest === true);
+    } catch {}
+    if (isTestPref) continue;
+    addContact(l.email, l.name, 'lead');
+  }
   for (const u of appUsers) addContact(u.email, u.name, 'app_user');
 
   return {

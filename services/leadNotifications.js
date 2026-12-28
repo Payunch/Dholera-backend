@@ -164,7 +164,23 @@ const sendAdminEmailAlert = async (lead, context = {}) => {
   return { sent: true };
 };
 
+const isTestLead = (lead) => {
+  if (!lead) return false;
+  if (String(lead.source || '').endsWith('_test')) return true;
+  if (/^\[TEST\]/i.test(String(lead.name || '').trim())) return true;
+  try {
+    const prefs = lead.investor_preferences ? JSON.parse(lead.investor_preferences) : null;
+    if (prefs && prefs.isTest === true) return true;
+  } catch {
+    // ignore invalid JSON
+  }
+  return false;
+};
+
 const maybeNotifyHighInterestLead = async (lead, context = {}) => {
+  if (isTestLead(lead)) {
+    return { notified: false, reason: 'test_lead_excluded' };
+  }
   if (!lead || !isHighInterestLead(lead)) {
     return { notified: false, reason: 'not_high_interest' };
   }
@@ -193,6 +209,7 @@ const maybeNotifyHighInterestLead = async (lead, context = {}) => {
 };
 
 const maybeSendWelcomeMessage = async (lead) => {
+  if (isTestLead(lead)) return { sent: false, skipped: true, reason: 'test_lead_excluded' };
   if (!lead?.phone) return { sent: false, error: 'no_phone' };
 
   try {
@@ -204,6 +221,7 @@ const maybeSendWelcomeMessage = async (lead) => {
 };
 
 const maybeSendBehavioralFollowUp = async (lead) => {
+  if (isTestLead(lead)) return { sent: false, reason: 'test_lead_excluded' };
   if (!lead?.phone || !lead?.verified) return { sent: false, reason: 'unverified_or_no_phone' };
   
   // Only send if they spent > 5 mins (300 secs) and read a PDF
@@ -259,6 +277,7 @@ const maybeSendBehavioralFollowUp = async (lead) => {
 
 module.exports = {
   isHighInterestLead,
+  isTestLead,
   maybeNotifyHighInterestLead,
   maybeSendWelcomeMessage,
   maybeSendBehavioralFollowUp,

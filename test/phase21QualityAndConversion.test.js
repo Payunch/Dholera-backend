@@ -9,6 +9,8 @@ const {
 } = require('./helpers/testApp');
 const { evaluateBlogSeo } = require('../services/blogSeoScorer');
 const notificationService = require('../services/notificationService');
+const leadNotifications = require('../services/leadNotifications');
+const emailMarketingService = require('../services/emailMarketingService');
 const { runImport } = require('../scripts/import_static_projects_unverified');
 
 function makeLongArticle(extraHtml = '', wordCountTarget = 1050) {
@@ -425,6 +427,33 @@ describe('Phase 2.1 Publishing Gate & Conversion Regression Tests', function () 
             consentAccepted: true,
           });
         expect(overwriteAttempt.status).to.equal(409);
+
+        // 4. Downstream CRM follow-up & email campaign services must exclude _test / isTest leads
+        const highInterestRes = await leadNotifications.maybeNotifyHighInterestLead(testLead);
+        expect(highInterestRes.notified).to.equal(false);
+        expect(highInterestRes.reason).to.equal('test_lead_excluded');
+
+        const welcomeRes = await leadNotifications.maybeSendWelcomeMessage(testLead);
+        expect(welcomeRes.sent).to.equal(false);
+        expect(welcomeRes.reason).to.equal('test_lead_excluded');
+
+        const followupRes = await leadNotifications.maybeSendBehavioralFollowUp({
+          ...testLead,
+          timeSpent: 900,
+          visited_pages: JSON.stringify(['/pdf']),
+        });
+        expect(followupRes.sent).to.equal(false);
+        expect(followupRes.reason).to.equal('test_lead_excluded');
+
+        await models.Lead.create({
+          name: '[TEST] Email Excluded',
+          phone: '9876543216',
+          email: 'test-excluded@example.com',
+          source: 'blog_inline_enquiry_test',
+          investor_preferences: JSON.stringify({ isTest: true }),
+        });
+        const audienceResult = await emailMarketingService.getAudienceRecipients('leads');
+        expect(audienceResult.recipients.some((r) => r.email === 'test-excluded@example.com')).to.equal(false);
       } finally {
         notificationService.sendAdminNotification = originalSendAdmin;
         if (savedTestMode !== undefined) process.env.LEAD_TEST_MODE = savedTestMode;
