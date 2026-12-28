@@ -152,8 +152,29 @@ app.use((req, res, next) => {
   next();
 });
 
-app.use(express.json({ limit: '20mb' })); // Allow large rich-text posts and editor payloads
-app.use(express.urlencoded({ extended: true, limit: '20mb' }));
+const defaultJsonParser = express.json({ limit: '1mb' });
+const largeJsonParser = express.json({ limit: '20mb' }); // Large rich-text posts, email templates & imports only
+const defaultUrlencodedParser = express.urlencoded({ extended: true, limit: '1mb' });
+const largeUrlencodedParser = express.urlencoded({ extended: true, limit: '20mb' });
+const isLargePayloadRoute = (reqPath) => /^\/api\/(updates|content\/updates|email-marketing|import)(\/|$)/.test(reqPath);
+
+app.use((req, res, next) => (isLargePayloadRoute(req.path) ? largeJsonParser : defaultJsonParser)(req, res, next));
+app.use((req, res, next) => (isLargePayloadRoute(req.path) ? largeUrlencodedParser : defaultUrlencodedParser)(req, res, next));
+
+// RFC 9116 security.txt
+const securityContact = process.env.SECURITY_CONTACT_EMAIL || 'gohelnaresh7707@gmail.com';
+const securityTxtHandler = (req, res) => {
+  res.set('Content-Type', 'text/plain; charset=utf-8');
+  res.send([
+    `Contact: mailto:${securityContact}`,
+    'Preferred-Languages: en',
+    'Canonical: https://api.dholeraplatform.com/.well-known/security.txt',
+    'Policy: https://www.dholeraplatform.com/privacy-policy',
+    'Expires: 2027-12-31T23:59:59.000Z'
+  ].join('\n') + '\n');
+};
+app.get('/.well-known/security.txt', securityTxtHandler);
+app.get('/security.txt', securityTxtHandler);
 if (process.env.NODE_ENV !== 'test') {
   app.use(morgan('dev'));
 }

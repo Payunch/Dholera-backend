@@ -1,5 +1,7 @@
 const express = require('express');
 const jwt = require('jsonwebtoken');
+const rateLimit = require('express-rate-limit');
+const { z } = require('zod');
 const router = express.Router();
 const { ClearanceModel, Lead, AppUser } = require('../models');
 const { sendAdminNotification } = require('../services/notificationService');
@@ -7,6 +9,50 @@ const { verifyToken } = require('./auth');
 const { verifyAccessToken, getTokenFromRequest } = require('../services/adminSecurity');
 
 const JWT_SECRET = process.env.JWT_SECRET;
+const MAX_CONFIGURATION_BYTES = 50 * 1024;
+
+const clearanceSaveLimiter = rateLimit({
+  windowMs: Number.parseInt(process.env.CLEARANCE_SAVE_LIMIT_WINDOW_MS || `${15 * 60 * 1000}`, 10),
+  max: Number.parseInt(process.env.CLEARANCE_SAVE_LIMIT_MAX || '10', 10),
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many clearance save requests. Please try again later.' }
+});
+
+const clearanceAnonSaveLimiter = rateLimit({
+  windowMs: Number.parseInt(process.env.CLEARANCE_ANON_SAVE_LIMIT_WINDOW_MS || `${15 * 60 * 1000}`, 10),
+  max: Number.parseInt(process.env.CLEARANCE_ANON_SAVE_LIMIT_MAX || '5', 10),
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: (req) => Boolean(
+    req.headers['authorization'] ||
+    req.cookies?.admin_access_token ||
+    req.session?.isAdmin ||
+    req.session?.leadId
+  ),
+  message: { error: 'Too many anonymous draft saves. Please try again later.' }
+});
+
+const configurationDataSchema = z.record(z.string(), z.unknown()).refine(
+  (val) => Buffer.byteLength(JSON.stringify(val), 'utf8') <= MAX_CONFIGURATION_BYTES,
+  { message: 'configurationData exceeds maximum allowed size (50KB)' }
+);
+
+const saveClearanceSchema = z.object({
+  projectName: z.string().trim().max(150).optional().nullable(),
+  modelType: z.string().trim().min(1, 'modelType is required').max(60),
+  configurationData: configurationDataSchema,
+  LeadId: z.union([z.number(), z.string()]).optional().nullable(),
+  status: z.enum(['Draft', 'Submitted', 'Reviewed', 'Approved']).optional()
+});
+
+const patchClearanceSchema = z.object({
+  status: z.enum(['Draft', 'Submitted', 'Reviewed', 'Approved']).optional(),
+  projectName: z.string().trim().max(150).optional().nullable(),
+  configurationData: configurationDataSchema.optional()
+}).refine((obj) => Object.keys(obj).length > 0, {
+  message: 'At least one updatable field is required'
+});
 
 const extractToken = (authHeader = '') => {
   if (!authHeader) return '';
@@ -56,13 +102,14 @@ async function resolveClearanceActor(req) {
 }
 
 // POST /api/clearance/save - Save a new clearance model
-router.post('/save', async (req, res) => {
+router.post('/save', clearanceSaveLimiter, clearanceAnonSaveLimiter, async (req, res) => {
   try {
-    const { projectName, modelType, configurationData, LeadId, status } = req.body || {};
-
-    if (!modelType || !configurationData) {
-      return res.status(400).json({ error: 'modelType and configurationData are required' });
+    const parsed = saveClearanceSchema.safeParse(req.body || {});
+    if (!parsed.success) {
+      return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid clearance payload' });
     }
+
+    const { projectName, modelType, configurationData, LeadId, status } = parsed.data;
 
     const { isAdmin, authorizedLead, hasAuthToken } = await resolveClearanceActor(req);
 
@@ -91,20 +138,25 @@ router.post('/save', async (req, res) => {
       return res.status(401).json({ error: 'Authentication required to associate a clearance model with a lead.' });
     }
 
+    // Only administrators may set non-Draft status
+    const resolvedStatus = isAdmin && status ? status : 'Draft';
+
     const clearance = await ClearanceModel.create({
-      projectName,
+      projectName: projectName || null,
       modelType,
       configurationData,
       LeadId: resolvedLeadId,
-      status: status || 'Draft',
+      status: resolvedStatus,
     });
 
-    // Notify admin
-    sendAdminNotification(
-      'New Fee Calculation Saved',
-      `A user has saved a ${modelType} calculation for "${projectName || 'Unnamed Project'}".`,
-      { type: 'clearance_saved', id: clearance.id.toString() }
-    );
+    // Notify admin only for authenticated/lead-associated submissions to prevent anonymous spam
+    if (resolvedLeadId !== null || isAdmin) {
+      sendAdminNotification(
+        'New Fee Calculation Saved',
+        `A user has saved a ${modelType} calculation for "${projectName || 'Unnamed Project'}".`,
+        { type: 'clearance_saved', id: clearance.id.toString() }
+      );
+    }
 
     res.status(201).json({ message: 'Clearance model saved successfully', data: clearance });
   } catch (error) {
@@ -180,8 +232,17 @@ router.get('/:id', async (req, res) => {
 // PATCH /api/clearance/:id - Update a specific model (Admin only)
 router.patch('/:id', verifyToken, async (req, res) => {
   try {
-    const { id } = req.params;
-    const { status, projectName, configurationData } = req.body;
+    const id = Number.parseInt(req.params.id, 10);
+    if (!Number.isInteger(id) || id <= 0) {
+      return res.status(404).json({ error: 'Clearance model not found' });
+    }
+
+    const parsed = patchClearanceSchema.safeParse(req.body || {});
+    if (!parsed.success) {
+      return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid update payload' });
+    }
+
+    const { status, projectName, configurationData } = parsed.data;
     const model = await ClearanceModel.findByPk(id);
 
     if (!model) {
