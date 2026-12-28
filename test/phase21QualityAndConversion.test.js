@@ -333,6 +333,17 @@ describe('Phase 2.1 Publishing Gate & Conversion Regression Tests', function () 
       const verifiedRes = await request(app).get('/api/content/projects?verifiedOnly=true');
       expect(verifiedRes.status).to.equal(200);
       expect(verifiedRes.body).to.deep.equal([]);
+
+      // Rerunning migration after one project is verified must not duplicate or reset it
+      await models.Project.update(
+        { verificationStatus: 'verified', lastVerifiedAt: new Date() },
+        { where: { slug: 'dholera-tp2-smart-residency' } }
+      );
+      await runImport();
+      const afterSecondRun = await request(app).get('/api/content/projects');
+      expect(afterSecondRun.body).to.have.lengthOf(4);
+      const verifiedItem = afterSecondRun.body.find((p) => p.slug === 'dholera-tp2-smart-residency');
+      expect(verifiedItem.verificationStatus).to.equal('verified');
     });
 
     it('skips admin notification only when server-side LEAD_TEST_MODE + LEAD_TEST_PHONE + [TEST] prefix all match, and ignores public testMode flags', async () => {
@@ -395,6 +406,25 @@ describe('Phase 2.1 Publishing Gate & Conversion Regression Tests', function () 
         expect(testLead.source).to.equal('blog_inline_enquiry_test');
         expect(testLead.notes).to.include('[TEST RECORD]');
         expect(JSON.parse(testLead.investor_preferences).isTest).to.equal(true);
+
+        // 3. Test submission must refuse (409) if LEAD_TEST_PHONE matches an existing real customer lead
+        await models.Lead.create({
+          name: 'Real Customer',
+          phone: '9876543215',
+          source: 'Website',
+          verified: true,
+        });
+        process.env.LEAD_TEST_PHONE = '9876543215';
+        const overwriteAttempt = await request(app)
+          .post('/api/leads/onboard')
+          .send({
+            name: '[TEST] Overwrite Guard',
+            phone: '9876543215',
+            source: 'blog_inline_enquiry',
+            blogSlug: 'dholera-tp1-plot-prices',
+            consentAccepted: true,
+          });
+        expect(overwriteAttempt.status).to.equal(409);
       } finally {
         notificationService.sendAdminNotification = originalSendAdmin;
         if (savedTestMode !== undefined) process.env.LEAD_TEST_MODE = savedTestMode;

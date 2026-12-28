@@ -306,6 +306,21 @@ exports.onboardLead = async (req, res) => {
     let lead = await findMatchingLead({ phone: localPhone });
     let isDuplicateEnquiry = false;
 
+    if (lead && isServerTestLead) {
+      let existingPrefs = {};
+      try {
+        existingPrefs = lead.investor_preferences ? JSON.parse(lead.investor_preferences) : {};
+      } catch {
+        existingPrefs = {};
+      }
+      const isExistingTestLead = Boolean(existingPrefs.isTest) || String(lead.source || '').endsWith('_test');
+      if (!isExistingTestLead) {
+        return res.status(409).json({
+          error: 'LEAD_TEST_PHONE matches an existing customer lead; refusing to overwrite or relabel.'
+        });
+      }
+    }
+
     if (lead) {
       let existingPrefs = {};
       try {
