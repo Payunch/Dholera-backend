@@ -76,7 +76,7 @@ async function signupUser(overrides = {}) {
     name: `Investor ${suffix}`,
     phone: `98765${suffix}`,
     email: `investor.${suffix}@example.com`,
-    password: '1234',
+    password: 'Dholera@2026',
     acceptedTerms: true,
     acceptedPrivacy: true,
     ...overrides,

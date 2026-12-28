@@ -10,7 +10,13 @@ const normalizeIndianPhoneInput = (value) => {
 
 const emailSchema = z.string().trim().toLowerCase().email().max(255);
 const phoneSchema = z.string().trim().regex(/^[6-9]\d{9}$/, 'Enter a valid 10-digit mobile number.');
-const fourDigitPinSchema = z.string().trim().regex(/^\d{4}$/, 'Password must be exactly 4 digits.');
+const strongPasswordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9\s]).{8,72}$/;
+const strongPasswordSchema = z.string()
+  .refine((v) => v === v.trim(), 'Password cannot start or end with spaces.')
+  .refine(
+    (v) => strongPasswordRegex.test(v),
+    'Password must be 8–72 characters with uppercase, lowercase, number, and special character.'
+  );
 const sixDigitOtpSchema = z.string().trim().regex(/^\d{6}$/, 'OTP must be exactly 6 digits.');
 
 const attributionFields = {
@@ -46,7 +52,7 @@ const signupSchema = z.preprocess((raw) => {
   name: z.string().trim().min(1, 'Enter your full name.').max(120),
   phone: phoneSchema,
   email: emailSchema,
-  password: fourDigitPinSchema,
+  password: strongPasswordSchema,
   acceptedTerms: z.boolean().refine((v) => v === true, 'Accept the Terms & Conditions.'),
   acceptedPrivacy: z.boolean().refine((v) => v === true, 'Accept the Privacy Policy.'),
   data_improvement_consent: z.boolean().optional().default(true),
@@ -59,7 +65,7 @@ const signupSchema = z.preprocess((raw) => {
 
 const loginSchema = z.object({
   identifier: z.string().trim().min(1, 'Enter your email or mobile number.').max(255),
-  password: z.string().trim().min(1, 'Enter your password.').max(32),
+  password: z.string().min(4, 'Enter your password.').max(72),
 });
 
 const forgotPasswordSchema = z.object({
@@ -69,7 +75,7 @@ const forgotPasswordSchema = z.object({
 const resetPasswordSchema = z.object({
   email: emailSchema,
   otp: sixDigitOtpSchema,
-  password: fourDigitPinSchema,
+  password: strongPasswordSchema,
 });
 
 const leadNameSchema = z.string().trim().min(1, 'Name is required.').max(120);

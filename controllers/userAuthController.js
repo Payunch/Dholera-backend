@@ -68,6 +68,10 @@ const readRequestMeta = (req) => ({
   userAgent: String(req.headers['user-agent'] || '').slice(0, 1000),
 });
 const isFourDigitPin = (value) => /^\d{4}$/.test(String(value || ''));
+const isStrongPassword = (value) => {
+  const s = String(value || '');
+  return s === s.trim() && /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9\s]).{8,72}$/.test(s);
+};
 let appUserColumnsPromise = null;
 
 async function getAppUserColumns() {
@@ -118,8 +122,8 @@ exports.signup = async (req, res) => {
     const source = cleanText(req.body?.source, 80) || 'App Signup';
     const investorPreferencesJson = serializePreferences(req.body?.investor_preferences);
 
-    if (!name || !email || !/^[6-9]\d{9}$/.test(phone) || !isFourDigitPin(password)) {
-      return res.status(400).json({ error: 'Name, valid mobile, email, and a 4-digit numeric password are required.' });
+    if (!name || !email || !/^[6-9]\d{9}$/.test(phone) || !isStrongPassword(password)) {
+      return res.status(400).json({ error: 'Name, valid mobile, email, and a strong password (8–72 chars with uppercase, lowercase, number, and special character) are required.' });
     }
     if (!acceptedTerms || !acceptedPrivacy) {
       return res.status(400).json({ error: 'You must accept the Privacy Policy and Terms & Conditions before creating an account.' });
@@ -249,7 +253,7 @@ exports.login = async (req, res) => {
     });
   }
   const password = String(req.body?.password || '');
-  if (!isFourDigitPin(password) || !(await bcrypt.compare(password, user.password_hash))) {
+  if (password.length < 4 || password.length > 72 || !(await bcrypt.compare(password, user.password_hash))) {
     const failedLoginAttempts = (user.failed_login_attempts || 0) + 1;
     const updates = {
       failed_login_attempts: failedLoginAttempts,
@@ -284,6 +288,7 @@ exports.login = async (req, res) => {
   return res.json({
     success: true,
     token: signToken(user),
+    requiresPasswordUpgrade: isFourDigitPin(password),
     user: userPayload(user, lead),
     lead_id: lead?.id || null,
     lead_token: lead?.lead_token || null,
@@ -426,6 +431,56 @@ exports.updateConsent = async (req, res) => {
   }
 };
 
+exports.exportMyData = async (req, res) => {
+  try {
+    const user = req.appUser;
+    if (!user) return res.status(401).json({ error: 'Unauthorized' });
+
+    const parseJsonSafe = (raw) => {
+      if (!raw) return null;
+      if (typeof raw === 'object') return raw;
+      try {
+        return JSON.parse(raw);
+      } catch {
+        return null;
+      }
+    };
+
+    const lead = await Lead.findOne({ where: { user_id: user.id } }).catch(() => null);
+    return res.json({
+      exportedAt: new Date().toISOString(),
+      compliance: ['DPDP Act 2023 (India)', 'GDPR Art. 15 & 20'],
+      account: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        phone: user.phone,
+        preferred_language: user.preferred_language,
+        preferred_theme: user.preferred_theme,
+        accepted_terms_at: user.accepted_terms_at,
+        accepted_privacy_at: user.accepted_privacy_at,
+        data_improvement_consent: user.data_improvement_consent,
+        consent_updated_at: user.consent_updated_at,
+        investor_preferences: parseJsonSafe(user.investor_preferences),
+        createdAt: user.createdAt,
+        last_login_at: user.last_login_at,
+      },
+      linkedEnquirySummary: lead
+        ? {
+            source: lead.source,
+            status: lead.status,
+            preferred_language: lead.preferred_language,
+            investor_preferences: parseJsonSafe(lead.investor_preferences),
+            createdAt: lead.createdAt,
+          }
+        : null,
+    });
+  } catch (err) {
+    console.error('[userAuth.exportMyData]', err);
+    return res.status(500).json({ error: 'Failed to export account data.' });
+  }
+};
+
 exports.deleteAccount = async (req, res) => {
   try {
     const user = req.appUser;
@@ -466,13 +521,20 @@ exports.resetPassword = async (req, res) => {
     if (otp) await otp.increment('attempts');
     return res.status(400).json({ error: 'Invalid or expired verification code.' });
   }
-  if (!isFourDigitPin(password)) return res.status(400).json({ error: 'Password must be exactly 4 digits.' });
-  await safeUpdateUser(user, { password_hash: await bcrypt.hash(password, 12), last_login_at: new Date() });
+  if (!isStrongPassword(password)) return res.status(400).json({ error: 'Password must be 8–72 characters with uppercase, lowercase, number, and special character.' });
+  await safeUpdateUser(user, {
+    password_hash: await bcrypt.hash(password, 12),
+    last_login_at: new Date(),
+    failed_login_attempts: 0,
+    locked_until: null,
+    last_failed_login_at: null,
+  });
   await otp.destroy();
   const lead = await Lead.findOne({ where: { user_id: user.id } }).catch(() => null);
   return res.json({
     success: true,
     token: signToken(user),
+    requiresPasswordUpgrade: isFourDigitPin(password),
     user: userPayload(user, lead),
     lead_id: lead?.id || null,
     lead_token: lead?.lead_token || null,

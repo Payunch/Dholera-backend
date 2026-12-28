@@ -133,7 +133,7 @@ describe('AppUser -> Lead CRM Sync, Investor Onboarding & FCM Sync', function ()
       name: 'Concurrent Investor',
       phone: '9876555555',
       email: 'concurrent@example.com',
-      password: '4321',
+      password: 'Dholera@2026',
       acceptedTerms: true,
       acceptedPrivacy: true,
     };

@@ -519,5 +519,60 @@ describe('Phase 2.1 Publishing Gate & Conversion Regression Tests', function () 
         else delete process.env.LEAD_TEST_PHONE;
       }
     });
+
+    it('enforces strong passwords on signup, preserves legacy 4-digit PIN login compatibility, and provides sanitized DPDP/GDPR data export', async () => {
+      const bcrypt = require('bcrypt');
+
+      // 1. Weak / 4-digit PIN signup must be rejected (400)
+      const weakRes = await request(app)
+        .post('/api/user-auth/signup')
+        .send({
+          name: 'Weak Pass User',
+          phone: '9876543288',
+          email: 'weak.user@example.com',
+          password: '1234',
+          acceptedTerms: true,
+          acceptedPrivacy: true,
+        });
+      expect(weakRes.status).to.equal(400);
+
+      // 2. Strong password signup succeeds (201) and export-data omits secrets
+      const strongRes = await request(app)
+        .post('/api/user-auth/signup')
+        .send({
+          name: 'Strong Pass User',
+          phone: '9876543288',
+          email: 'strong.user@example.com',
+          password: 'DholeraUser@2026',
+          acceptedTerms: true,
+          acceptedPrivacy: true,
+        });
+      expect(strongRes.status).to.equal(201);
+      expect(strongRes.body.token).to.be.a('string');
+
+      const exportRes = await request(app)
+        .get('/api/user-auth/export-data')
+        .set('Authorization', `Bearer ${strongRes.body.token}`);
+      expect(exportRes.status).to.equal(200);
+      expect(exportRes.body.account.email).to.equal('strong.user@example.com');
+      expect(exportRes.body.account).to.not.have.property('password_hash');
+      expect(exportRes.body.compliance).to.include('DPDP Act 2023 (India)');
+
+      // 3. Legacy 4-digit PIN user can still log in and receives requiresPasswordUpgrade: true
+      const legacyHash = await bcrypt.hash('4321', 10);
+      await models.AppUser.create({
+        name: 'Legacy PIN User',
+        phone: '9876543289',
+        email: 'legacy.pin@example.com',
+        password_hash: legacyHash,
+        accepted_terms_at: new Date(),
+        accepted_privacy_at: new Date(),
+      });
+      const legacyLogin = await request(app)
+        .post('/api/user-auth/login')
+        .send({ identifier: 'legacy.pin@example.com', password: '4321' });
+      expect(legacyLogin.status).to.equal(200);
+      expect(legacyLogin.body.requiresPasswordUpgrade).to.equal(true);
+    });
   });
 });
