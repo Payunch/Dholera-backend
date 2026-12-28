@@ -8,6 +8,7 @@ const { URL } = require('url');
 const { PdfDocument, PdfView, Lead, PdfPurchase, sequelize, AppUser } = require('../models');
 const { Op } = require('sequelize');
 const { verifyAccessToken, getTokenFromRequest } = require('../services/adminSecurity');
+const { logAuditEvent } = require('../services/auditLogger');
 const { cloudinary } = require('../services/cloudinary');
 const { verifyToken } = require('./auth');
 const upload = require('../middleware/upload');
@@ -769,32 +770,70 @@ router.get('/view/:id', appCheckVerification, async (req, res) => {
   }
 });
 
-// Sync PDFs from disk into the database
-router.post('/sync-disk', async (req, res) => {
+// Sync PDFs from disk into the database (Admin only, fixed uploads directory, never auto-public)
+router.post('/sync-disk', verifyToken, async (req, res) => {
+  const actorId = req.user?.username || 'admin';
   try {
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    if (body.dir || body.path || body.uploadsDir || body.directory) {
+      await logAuditEvent({
+        eventType: 'pdf.sync_disk.rejected',
+        actorType: 'admin',
+        actorId,
+        success: false,
+        ip: req.ip,
+        userAgent: req.headers['user-agent'],
+        details: { reason: 'arbitrary_path_disallowed' },
+      });
+      return res.status(400).json({ error: 'Custom directory paths are not permitted.' });
+    }
+
     const uploadsDir = path.resolve(__dirname, '..', 'uploads');
     if (!fs.existsSync(uploadsDir)) {
       return res.status(404).json({ error: 'Uploads missing.' });
     }
 
-    const files = fs.readdirSync(uploadsDir).filter(f => f.toLowerCase().endsWith('.pdf'));
+    const files = fs.readdirSync(uploadsDir).filter((f) => {
+      if (f.includes('..') || f.includes('/') || f.includes('\\')) return false;
+      return f.toLowerCase().endsWith('.pdf');
+    });
     let added = 0;
 
     for (const fileName of files) {
-      const filePath = `/uploads/${fileName}`;
+      const filePath = `uploads/${fileName}`;
       const [, created] = await PdfDocument.findOrCreate({
         where: { file_path: filePath },
         defaults: {
           title: fileName.replace(/\.pdf$/i, '').replace(/_/g, ' '),
           category: 'Discovered',
           is_protected: true,
+          is_public: false,
         },
       });
       if (created) added++;
     }
 
+    await logAuditEvent({
+      eventType: 'pdf.sync_disk.success',
+      actorType: 'admin',
+      actorId,
+      success: true,
+      ip: req.ip,
+      userAgent: req.headers['user-agent'],
+      details: { added },
+    });
+
     return res.json({ success: true, added });
   } catch (err) {
+    await logAuditEvent({
+      eventType: 'pdf.sync_disk.error',
+      actorType: 'admin',
+      actorId,
+      success: false,
+      ip: req.ip,
+      userAgent: req.headers['user-agent'],
+      details: { message: 'sync_failed' },
+    }).catch(() => {});
     return res.status(500).json({ error: 'Unable to complete this action right now.' });
   }
 });

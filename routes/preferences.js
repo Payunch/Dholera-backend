@@ -1,6 +1,8 @@
 const express = require('express');
 const jwt = require('jsonwebtoken');
+const { z } = require('zod');
 const router = express.Router();
+const { verifyToken } = require('./auth');
 const { Lead, AppUser, Translation } = require('../models');
 const { cleanText } = require('../utils/sanitize');
 const { verifyAccessToken } = require('../services/adminSecurity');
@@ -224,16 +226,30 @@ router.post('/fcm-token', async (req, res) => {
   }
 });
 
-// POST seed translations (Admin or one-time)
-router.post('/translations/seed', async (req, res) => {
-  try {
-    const { translations, lang } = req.body; // { key: value }
+const seedTranslationsSchema = z.object({
+  lang: z.string().trim().regex(/^[a-z]{2,5}$/i, 'Invalid language code.'),
+  translations: z.record(
+    z.string().trim().min(1).max(120),
+    z.string().max(4000)
+  ).refine((obj) => Object.keys(obj).length > 0 && Object.keys(obj).length <= 500, 'Translations map must contain 1–500 entries.'),
+});
 
-    for (const [key, value] of Object.entries(translations)) {
-      await Translation.upsert({ key, lang, value });
+// POST seed translations (Admin only)
+router.post('/translations/seed', verifyToken, async (req, res) => {
+  try {
+    const parsed = seedTranslationsSchema.safeParse(req.body || {});
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Invalid translation seed payload.' });
     }
 
-    res.json({ success: true });
+    const { translations, lang } = parsed.data;
+    const normalizedLang = lang.toLowerCase();
+
+    for (const [key, value] of Object.entries(translations)) {
+      await Translation.upsert({ key, lang: normalizedLang, value });
+    }
+
+    res.json({ success: true, count: Object.keys(translations).length });
   } catch (err) {
     res.status(500).json({ error: 'Unable to complete this action right now.' });
   }
