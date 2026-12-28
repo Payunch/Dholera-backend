@@ -298,7 +298,11 @@ app.use((req, res, next) => {
   const isSafeDelete = req.method === 'DELETE' && req.path.startsWith('/api/leads/') && isBearerValid;
   const isSafeUpdateMutation = (req.method === 'PUT' || req.method === 'POST' || req.method === 'DELETE') && req.path.startsWith('/api/updates') && isBearerValid;
 
-  const isPublicMutation = isPublicPath || isSafeDelete || isSafeUpdateMutation;
+  const isUserAuthOrPrefPath =
+    req.path.startsWith('/api/user-auth/') ||
+    req.path.startsWith('/api/preferences/');
+
+  const isPublicMutation = isPublicPath || isUserAuthOrPrefPath || isSafeDelete || isSafeUpdateMutation;
 
   if (isAdminSessionMutation && !isPublicMutation) {
     return csrfProtection(req, res, next);
