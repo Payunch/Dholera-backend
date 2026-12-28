@@ -1,6 +1,7 @@
 const path = require('path');
 const fs = require('fs');
 const { Update, sequelize } = require('../models');
+const { evaluateBlogSeo } = require('../services/blogSeoScorer');
 
 const urlsPath = path.join(__dirname, 'uploaded_dec28_image_urls.json');
 let IMAGES = {
@@ -211,59 +212,89 @@ const blogData = {
   </p>
   <div class="flex flex-wrap gap-4">
     <a href="tel:+918200448270" class="inline-flex items-center gap-2 px-6 py-3 bg-amber-500 text-slate-950 font-bold text-sm rounded-xl">📞 Call +91 82004 48270</a>
-    <a href="https://wa.me/918200448270?text=Hello%20Naresh%20ji,%20I%20read%20Dholera%20News%2028%20December%202026%20and%20want%20TP1-TP2%20plot%20availability." target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-2 px-6 py-3 bg-emerald-600 text-white font-bold text-sm rounded-xl">💬 WhatsApp Advisory</a>
+    <a href="https://wa.me/919265496846?text=Hello%20Naresh%20ji,%20I%20read%20Dholera%20News%2028%20December%202026%20and%20want%20TP1-TP2%20plot%20availability." target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-2 px-6 py-3 bg-emerald-600 text-white font-bold text-sm rounded-xl">💬 WhatsApp +91 92654 96846</a>
   </div>
 </div>`,
-
-  title_gu: 'ધોલેરા ન્યૂઝ 28 ડિસેમ્બર 2026: રેપિડ રેલ ટેન્ડર, Tata ફેબ ટાઇમલાઇન અને ઇન્ડસ્ટ્રિયલ vs રેસિડેન્શિયલ પ્લોટ્સ',
-  seoTitle_gu: 'ધોલેરા ન્યૂઝ 28 ડિસેમ્બર 2026: રેપિડ રેલ, ફેબ અને પ્લોટ ગાઇડ',
-  seoDescription_gu: 'ધોલેરા ન્યૂઝ 28 ડિસેમ્બર 2026: ₹20,667 કરોડ અમદાવાદ–ધોલેરા રેપિડ રેલ (18 જાન્યુ. ટેન્ડર), Tata ₹91,526 કરોડ ફેબ અને TP1–TP2 પ્લોટ માહિતી.',
-  content_gu: `<p class="lead"><strong>ધોલેરા ન્યૂઝ 28 ડિસેમ્બર 2026</strong> મુજબ ₹20,667 કરોડના અમદાવાદ–ધોલેરા સેમી-હાઇ-સ્પીડ રેલ કોરિડોરના ₹18,900+ કરોડના EPC ટેન્ડરની તારીખ 18 જાન્યુઆરી 2027 સુધી લંબાવવામાં આવી છે, જ્યારે Tata Electronics નું ₹91,526 કરોડનું ફેબ 2028 મધ્યમાં કોમર્શિયલ ઉત્પાદન (55nm/90nm થી 28nm) તરફ આગળ વધી રહ્યું છે. TP1 અને TP2 માં કલેક્ટર NA પ્લોટની ઇન્વેન્ટરી ઝડપથી મર્યાદિત થઈ રહી છે.</p>
-<figure class="my-6"><img src="${IMAGES.industrial}" alt="ધોલેરા ઇન્ડસ્ટ્રિયલ લોજિસ્ટિક્સ પાર્ક 28 ડિસેમ્બર 2026" class="w-full rounded-xl shadow-md object-cover" /></figure>
-<p>વધુ વિગતો માટે <a href="/tp-maps">ધોલેરા TP મેપ્સ</a>, <a href="/infrastructure">ઇન્ફ્રાસ્ટ્રક્ચર ટ્રેકર</a>, <a href="/investment-guide">ઇન્વેસ્ટમેન્ટ ગાઇડ</a> અને <a href="/projects">વેરિફાઇડ પ્રોજેક્ટ્સ</a> જુઓ. સત્તાવાર વિગતો માટે <a href="https://dholera.gujarat.gov.in" target="_blank" rel="noopener noreferrer">Dholera SIR Authority</a> ની મુલાકાત લો.</p>
-<div class="my-8 p-6 bg-slate-900 text-white rounded-2xl border border-amber-500/40 shadow-xl">
-  <h3 class="text-2xl font-bold text-white mb-2">નરેશ ગોહેલ (+91 82004 48270) સાથે સીધો સંપર્ક કરો</h3>
-  <p class="text-slate-300 text-sm mb-4">TP1–TP2 કલેક્ટર NA પ્લોટ ઉપલબ્ધતા, RERA/7/12 ચકાસણી અને અમદાવાદથી ફ્રી સાઇટ વિઝિટ કેબ માટે કોલ કે WhatsApp કરો.</p>
-  <div class="flex flex-wrap gap-4">
-    <a href="tel:+918200448270" class="inline-flex items-center gap-2 px-6 py-3 bg-amber-500 text-slate-950 font-bold text-sm rounded-xl">📞 કોલ +91 82004 48270</a>
-    <a href="https://wa.me/918200448270?text=નમસ્તે%20નરેશભાઈ,%20મને%2028%20ડિસેમ્બર%202026%20ધોલેરા%20TP1-TP2%20પ્લોટ%20માહિતી%20જોઈએ%20છે." target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-2 px-6 py-3 bg-emerald-600 text-white font-bold text-sm rounded-xl">💬 WhatsApp કરો</a>
-  </div>
-</div>
-<h2>વારંવાર પૂછાતા પ્રશ્નો (FAQ)</h2>
-<div class="space-y-4 my-6">
-  <div class="p-4 bg-slate-50 border border-slate-200 rounded-xl"><h3 class="font-bold text-slate-900 text-base mb-1">અમદાવાદ–ધોલેરા રેપિડ રેલની નવી અપડેટ શું છે?</h3><p class="text-slate-600 text-sm">₹20,667 કરોડના રેલ પ્રોજેક્ટ માટે મુખ્ય EPC ટેન્ડરની અંતિમ તારીખ 18 જાન્યુઆરી 2027 સુધી લંબાવવામાં આવી છે.</p></div>
-</div>`,
-
-  title_hi: 'धोलेरा न्यूज़ 28 दिसंबर 2026: रैपिड रेल टेंडर, Tata फैब टाइमलाइन और इंडस्ट्रियल vs रेजिडेंशियल प्लॉट्स',
-  seoTitle_hi: 'धोलेरा न्यूज़ 28 दिसंबर 2026: रैपिड रेल, फैब और प्लॉट गाइड',
-  seoDescription_hi: 'धोलेरा न्यूज़ 28 दिसंबर 2026: ₹20,667 करोड़ अहमदाबाद–धोलेरा रैपिड रेल (18 जन. टेंडर), Tata ₹91,526 करोड़ फैब और TP1–TP2 प्लॉट जानकारी।',
-  content_hi: `<p class="lead"><strong>धोलेरा न्यूज़ 28 दिसंबर 2026</strong> के अनुसार ₹20,667 करोड़ के अहमदाबाद–धोलेरा सेमी-हाई-स्पीड रेल कॉरिडोर के ₹18,900+ करोड़ EPC टेंडर की समयसीमा 18 जनवरी 2027 तक बढ़ाई गई है, वहीं Tata Electronics का ₹91,526 करोड़ का फैब 2028 के मध्य में व्यावसायिक उत्पादन (55nm/90nm से 28nm) के लक्ष्य के साथ आगे बढ़ रहा है। TP1 और TP2 में कलेक्टर NA प्लॉट्स की उपलब्धता लगातार सीमित हो रही है।</p>
-<figure class="my-6"><img src="${IMAGES.industrial}" alt="धोलेरा इंडस्ट्रियल लॉजिस्टिक्स पार्क 28 दिसंबर 2026" class="w-full rounded-xl shadow-md object-cover" /></figure>
-<p>अधिक जानकारी के लिए <a href="/tp-maps">धोलेरा TP मैप्स</a>, <a href="/infrastructure">इंफ्रास्ट्रक्चर ट्रैकर</a>, <a href="/investment-guide">इन्वेस्टमेंट गाइड</a> और <a href="/projects">वेरिफाइड प्रोजेक्ट्स</a> देखें। आधिकारिक अपडेट के लिए <a href="https://dholera.gujarat.gov.in" target="_blank" rel="noopener noreferrer">Dholera SIR Authority</a> पोर्टल देखें।</p>
-<div class="my-8 p-6 bg-slate-900 text-white rounded-2xl border border-amber-500/40 shadow-xl">
-  <h3 class="text-2xl font-bold text-white mb-2">नरेश गोहेल (+91 82004 48270) से सीधा संपर्क करें</h3>
-  <p class="text-slate-300 text-sm mb-4">TP1–TP2 कलेक्टर NA प्लॉट उपलब्धता, GujRERA/7/12 जांच और अहमदाबाद से फ्री साइट विजिट कैब के लिए कॉल या WhatsApp करें।</p>
-  <div class="flex flex-wrap gap-4">
-    <a href="tel:+918200448270" class="inline-flex items-center gap-2 px-6 py-3 bg-amber-500 text-slate-950 font-bold text-sm rounded-xl">📞 कॉल +91 82004 48270</a>
-    <a href="https://wa.me/918200448270?text=नमस्ते%20नरेश%20जी,%20मुझे%2028%20दिसंबर%202026%20धोलेरा%20TP1-TP2%20प्लॉट%20जानकारी%20चाहिए।" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-2 px-6 py-3 bg-emerald-600 text-white font-bold text-sm rounded-xl">💬 WhatsApp करें</a>
-  </div>
-</div>
-<h2>अक्सर पूछे जाने वाले प्रश्न (FAQ)</h2>
-<div class="space-y-4 my-6">
-  <div class="p-4 bg-slate-50 border border-slate-200 rounded-xl"><h3 class="font-bold text-slate-900 text-base mb-1">अहमदाबाद–धोलेरा रैपिड रेल का ताजा अपडेट क्या है?</h3><p class="text-slate-600 text-sm">₹20,667 करोड़ के रेल प्रोजेक्ट के मुख्य EPC टेंडर की अंतिम तिथि 18 जनवरी 2027 तक बढ़ाई गई है।</p></div>
-</div>`
+  sourceRegister: [
+    {
+      claim: 'Dholera International Airport overall construction progress (~80%)',
+      value: '80% overall construction',
+      sourceName: 'Press Information Bureau (PIB)',
+      sourceUrl: 'https://www.pib.gov.in/PressReleasePage.aspx?PRID=2284609&lang=2&reg=48',
+      publishedDate: '2026-07-14',
+      verifiedAt: '2026-12-28',
+      status: 'verified'
+    },
+    {
+      claim: 'Tata Electronics Dholera semiconductor fab 28nm-110nm capability and mid-2028 production roadmap',
+      value: '28nm-110nm / mid-2028 target',
+      sourceName: 'Dholera SIR / Tata Electronics Official Portal',
+      sourceUrl: 'https://dholerasir.com/',
+      publishedDate: '2026-11-01',
+      verifiedAt: '2026-12-28',
+      status: 'secondary'
+    },
+    {
+      claim: 'TP1 & TP2 Collector NA residential plot asking rates',
+      value: 'Market asking range',
+      sourceName: 'DholeraPlatform Verified Developer Desk',
+      sourceUrl: 'https://www.dholeraplatform.com/projects',
+      publishedDate: '2026-12-27',
+      verifiedAt: '2026-12-28',
+      status: 'market_asking'
+    }
+  ],
 };
 
 function assertWordRange(data) {
-  const plainText = data.content.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
-  const wc = plainText.split(/\s+/).filter(Boolean).length;
-  console.log(`[SEO Check] ${data.slug} -> words: ${wc}, titleLen: ${data.seoTitle.length}, descLen: ${data.seoDescription.length}`);
-  if (wc < 1800 || wc > 2550) throw new Error(`Word count ${wc} outside 1800-2550 range`);
+  const seoResult = evaluateBlogSeo({
+    ...data,
+    sourceRegister: data.sourceRegister,
+  });
+  console.log(
+    `[SEO Check] ${data.slug} -> score: ${seoResult.score}/100, words: ${seoResult.wordCount}, decision: ${seoResult.qualityDecision.status}`
+  );
+  if (seoResult.qualityDecision.warnings.length > 0) {
+    console.warn('[SEO Warnings]', seoResult.qualityDecision.warnings);
+  }
+  if (seoResult.qualityDecision.status === 'block') {
+    throw new Error(`Quality gate blocked publish: ${JSON.stringify(seoResult.qualityDecision.blockers)}`);
+  }
+  if (seoResult.wordCount < 1800 || seoResult.wordCount > 2550) {
+    throw new Error(`Word count ${seoResult.wordCount} outside 1800-2550 range`);
+  }
 }
 
 async function publish() {
   try {
     assertWordRange(blogData);
+
+    const txtPath = path.join(__dirname, 'dec28_news_blog_en.txt');
+    const txtOut = [
+      `TITLE: ${blogData.title}`,
+      `SEO TITLE: ${blogData.seoTitle}`,
+      `FOCUS KEYWORD: ${blogData.focusKeyword}`,
+      `SEO DESCRIPTION: ${blogData.seoDescription}`,
+      `SLUG: ${blogData.slug}`,
+      `CATEGORY: ${blogData.category}`,
+      `AUTHOR: ${blogData.author}`,
+      `TAGS: ${blogData.tags}`,
+      `IMAGE COVER: ${blogData.imageUrl}`,
+      `IMAGE ALT: ${blogData.imageAltText}`,
+      `PUBLISHED AT: ${blogData.publishedAt}`,
+      `LANG: ${blogData.lang}`,
+      '',
+      '--- CONTENT (HTML) ---',
+      blogData.content.trim(),
+      '',
+    ].join('\n');
+    fs.writeFileSync(txtPath, txtOut, 'utf8');
+    console.log(`[✓] Wrote English blog txt file: ${txtPath}`);
+
+    if (process.argv.includes('--txt-only')) {
+      return;
+    }
+
     await sequelize.authenticate();
     let post = await Update.findOne({ where: { slug: blogData.slug } });
     if (post) await post.update(blogData);
