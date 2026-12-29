@@ -349,7 +349,7 @@ app.get('/api/auth/csrf-token', csrfProtection, (req, res) => {
   }
 });
 app.use('/uploads', (req, res, next) => {
-  if (req.path.endsWith('.pdf')) {
+  if (/\.pdf$/i.test(req.path)) {
     return res.status(403).json({ error: 'Direct PDF access is forbidden. Use secure viewer.' });
   }
   next();
@@ -378,7 +378,9 @@ app.post('/api/track', (req, res) => {
   res.status(204).end();
 });
 
-app.get('/healthz/runtime', async (req, res) => {
+const { verifyToken } = require('./routes/auth');
+
+app.get('/healthz/runtime', verifyToken, async (req, res) => {
   const configuredPort = Number.parseInt(process.env.PORT || '3000', 10);
   const lastAutoBlogRun = await AutoBlogRun.findOne({
     attributes: ['startedAt', 'completedAt', 'status', 'updateId'],

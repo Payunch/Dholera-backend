@@ -126,13 +126,26 @@ router.get('/track/open/:trackingFile', async (req, res) => {
   res.status(200).end(TRANSPARENT_GIF);
 });
 
+const ALLOWED_REDIRECT_HOSTS = new Set(
+  [
+    'dholeraplatform.com',
+    'www.dholeraplatform.com',
+    'api.dholeraplatform.com',
+    ...(process.env.ALLOWED_REDIRECT_HOSTS || '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean),
+  ]
+);
+
 // GET click tracking redirect (Public)
 router.get('/track/click/:trackingId', async (req, res) => {
   const rawUrl = String(req.query.url || '').trim();
   let safeRedirect = 'https://www.dholeraplatform.com';
   try {
     const parsed = new URL(rawUrl);
-    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+    const hostname = parsed.hostname.toLowerCase();
+    if (
+      (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
+      ALLOWED_REDIRECT_HOSTS.has(hostname)
+    ) {
       safeRedirect = parsed.toString();
     }
   } catch (_) {}

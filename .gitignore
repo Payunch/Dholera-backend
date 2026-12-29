@@ -20,6 +20,7 @@ uploads/pdfs/*-mutool.pdf
 
 # ADK cleanup
 backups/*.sqlite
+backups/*.json
 myAgent.js
 
 .envx
