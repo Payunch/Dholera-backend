@@ -321,51 +321,97 @@ function hasUnsafeAdvertisingClaims(content) {
   return prohibitedClaims.some(pattern => pattern.test(content || ''));
 }
 
+const VERIFIED_CLOUDINARY_POOL = [
+  'https://res.cloudinary.com/dhf36t4vw/image/upload/v1796117725/dholera/images/dholera-news-1dec2026-tata-fab-tp2-cover.jpg',
+  'https://res.cloudinary.com/dhf36t4vw/image/upload/v1796117727/dholera/images/dholera-news-1dec2026-expressway-interchange-fig2.jpg',
+  'https://res.cloudinary.com/dhf36t4vw/image/upload/v1798347569/dholera/images/dholera-news-27dec2026-family-visit-fig3.jpg'
+];
+
 /**
- * Analyzes local images and chooses the best match for the blog.
+ * Selects up to `count` (default 3) distinct images for a blog post:
+ * prefers unused local assets/blog_images, then falls back to verified Cloudinary URLs.
  */
-async function generateImageForBlog(blogTitle) {
+async function selectImagesForBlog(blogTitle, count = 3) {
+  const chosen = [];
   try {
     const assetsDir = path.join(__dirname, '..', 'assets', 'blog_images');
-    if (!fs.existsSync(assetsDir)) return null;
-
-    const allImages = fs.readdirSync(assetsDir).filter(f => f.endsWith('.jpg') || f.endsWith('.webp') || f.endsWith('.png'));
-    if (allImages.length === 0) return null;
-
-    const updates = await Update.findAll({ attributes: ['imageUrl'] });
-    const usedImages = updates
-      .map(u => u.imageUrl)
-      .filter(Boolean)
-      .map(url => path.basename(url));
-
-    let unusedImages = allImages.filter(img => !usedImages.includes(img));
-    if (unusedImages.length === 0) {
-      unusedImages = allImages;
-    }
-
-    const shuffled = unusedImages.sort(() => 0.5 - Math.random());
-    const chosenImage = shuffled[0];
-
-    const chosenSrcPath = path.join(assetsDir, chosenImage);
     const uploadsDir = path.join(__dirname, '..', 'uploads', 'images');
-    if (!fs.existsSync(uploadsDir)) {
-      fs.mkdirSync(uploadsDir, { recursive: true });
+    if (fs.existsSync(assetsDir)) {
+      const allImages = fs.readdirSync(assetsDir).filter(f => /\.(jpg|jpeg|webp|png)$/i.test(f));
+      if (allImages.length > 0) {
+        const updates = await Update.findAll({ attributes: ['imageUrl'] });
+        const used = new Set(updates.map(u => u.imageUrl).filter(Boolean).map(url => path.basename(url)));
+        let pool = allImages.filter(img => !used.has(img));
+        if (pool.length < count) pool = allImages;
+        const shuffled = [...pool].sort(() => 0.5 - Math.random()).slice(0, count);
+        if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
+        for (const img of shuffled) {
+          fs.copyFileSync(path.join(assetsDir, img), path.join(uploadsDir, img));
+          chosen.push(`/uploads/images/${img}`);
+        }
+      }
     }
-
-    const chosenDestPath = path.join(uploadsDir, chosenImage);
-    fs.copyFileSync(chosenSrcPath, chosenDestPath);
-
-    return `/uploads/images/${chosenImage}`;
   } catch (error) {
-    console.error('[AutoBlog] Error in image workflow:', error.message);
-    return null;
+    console.warn('[AutoBlog] Local image selection warning:', error.message);
   }
+
+  for (const url of VERIFIED_CLOUDINARY_POOL) {
+    if (chosen.length >= count) break;
+    if (!chosen.includes(url)) chosen.push(url);
+  }
+  return chosen.slice(0, count);
 }
 
+/** Compatibility wrapper returning the primary cover image URL. */
+async function generateImageForBlog(blogTitle) {
+  const imgs = await selectImagesForBlog(blogTitle, 1);
+  return imgs[0] || null;
+}
+
+function injectInlineFigures(html, images, title, altBase) {
+  if (!html || !Array.isArray(images) || images.length < 2) return html;
+  const existingImgs = (html.match(/<img\b/gi) || []).length;
+  if (existingImgs >= 2) return html;
+
+  const fig2 = images[1]
+    ? `\n<figure class="my-6"><img src="${images[1]}" alt="${altBase} — infrastructure and connectivity" class="w-full rounded-xl shadow-md" loading="lazy" /><figcaption class="text-sm text-slate-500 mt-2">Dholera SIR expressway and airport corridor infrastructure update.</figcaption></figure>\n`
+    : '';
+  const fig3 = images[2]
+    ? `\n<figure class="my-6"><img src="${images[2]}" alt="${altBase} — site visit and buyer guide" class="w-full rounded-xl shadow-md" loading="lazy" /><figcaption class="text-sm text-slate-500 mt-2">On-ground Dholera SIR plot verification and investor site visit.</figcaption></figure>\n`
+    : '';
+
+  let out = html;
+  const h2Matches = [...out.matchAll(/<\/h2>/gi)];
+  if (fig2 && h2Matches.length >= 2) {
+    const idx = h2Matches[1].index + h2Matches[1][0].length;
+    out = out.slice(0, idx) + fig2 + out.slice(idx);
+  } else if (fig2) {
+    out += fig2;
+  }
+  if (fig3) {
+    const faqIdx = out.search(/<h2[^>]*>\s*(?:Frequently Asked|FAQ)/i);
+    if (faqIdx !== -1) {
+      out = out.slice(0, faqIdx) + fig3 + out.slice(faqIdx);
+    } else {
+      out += fig3;
+    }
+  }
+  return out;
+}
+
+const DAILY_SLOTS = [
+  { id: 'web_06', startMin: 360, endMin: 480, channel: 'web', label: '6 AM Web SEO' },
+  { id: 'app_08', startMin: 480, endMin: 600, channel: 'app', label: '8 AM App Spotlight' },
+  { id: 'web_10', startMin: 600, endMin: 720, channel: 'web', label: '10 AM Web SEO' },
+  { id: 'app_12', startMin: 720, endMin: 840, channel: 'app', label: '12 PM App Spotlight' },
+  { id: 'web_14', startMin: 840, endMin: 960, channel: 'web', label: '2 PM Web SEO' },
+  { id: 'app_16', startMin: 960, endMin: 1080, channel: 'app', label: '4 PM App Spotlight' },
+  { id: 'web_18', startMin: 1080, endMin: 1200, channel: 'web', label: '6 PM Web SEO' }
+];
+
 /**
- * Helper to determine current active slot based on IST time:
- * - Morning Slot: 08:30 AM to 14:00 PM IST
- * - Evening Slot: 19:30 PM to 23:59 PM IST
+ * Determines the current active 2-hour IST slot:
+ * 6 AM (web), 8 AM (app), 10 AM (web), 12 PM (app), 2 PM (web), 4 PM (app), 6 PM (web).
  */
 function getCurrentIstSlot() {
   const parts = new Intl.DateTimeFormat('en-GB', {
@@ -379,17 +425,8 @@ function getCurrentIstSlot() {
   const minute = Number(parts.find(p => p.type === 'minute').value);
   const totalMinutes = hour * 60 + minute;
 
-  // Morning Window: 8:30 AM (510 min) to 2:00 PM (840 min)
-  if (totalMinutes >= 510 && totalMinutes < 840) {
-    return 'morning';
-  }
-
-  // Evening Window: 7:30 PM (1170 min) to 11:59 PM (1439 min) or early night till 02:00 AM
-  if (totalMinutes >= 1170 || totalMinutes < 120) {
-    return 'evening';
-  }
-
-  return null;
+  const matched = DAILY_SLOTS.find(s => totalMinutes >= s.startMin && totalMinutes < s.endMin);
+  return matched ? matched.id : null;
 }
 
 /**
@@ -711,15 +748,28 @@ async function executeSlotPipeline(slot, triggerSource = 'scheduled') {
       return null;
     }
 
-    // Step 4: Pick Image before SEO audit so Rule 13 is evaluated accurately
-    let imageUrl = null;
+    // Step 4: Pick 3 distinct images (cover + 2 inline figures) before SEO audit
+    let images = [];
     try {
-      imageUrl = await generateImageForBlog(blogData.title_en || blogData.title || candidateTitle);
+      images = await selectImagesForBlog(blogData.title_en || blogData.title || candidateTitle, 3);
     } catch (imgErr) {
       console.warn('[AutoBlog] Image selection fallback:', imgErr.message);
     }
+    const imageUrl = images[0] || null;
+    if (blogData.content_en) {
+      blogData.content_en = injectInlineFigures(blogData.content_en, images, blogData.title_en || candidateTitle, blogData.title_en || candidateTitle);
+    } else if (blogData.content) {
+      blogData.content = injectInlineFigures(blogData.content, images, blogData.title || candidateTitle, blogData.title || candidateTitle);
+    }
 
-    // Step 5: Safety, Policy & 18-Rule SEO Gates
+    const isAppSpotlight = String(slot).startsWith('app_');
+    if (isAppSpotlight) {
+      const appBanner = `<div class="bg-orange-50 border border-orange-200 rounded-xl p-4 my-5"><p class="text-sm font-semibold text-orange-900 mb-1">📲 Dholera App Spotlight — Instant Plot &amp; Infrastructure Alerts</p><p class="text-sm text-orange-800 mb-0">Get real-time TP scheme updates, NA plot rate alerts, and verified site-visit booking directly on your phone. <a href="/downloads/dholera.apk" class="font-bold underline">Download the Dholera App</a>.</p></div>`;
+      if (blogData.content_en) blogData.content_en = appBanner + blogData.content_en;
+      else if (blogData.content) blogData.content = appBanner + blogData.content;
+    }
+
+    // Step 5: Safety, Policy & 18-Rule SEO Gates (always public/indexable for SEO)
     const prepared = prepareAndAuditAutoBlogPost(blogData, {
       sourceUrl: candidateSourceUrl,
       imageUrl
@@ -732,26 +782,31 @@ async function executeSlotPipeline(slot, triggerSource = 'scheduled') {
     }
 
     const { postPayload, seoAudit } = prepared;
+    if (isAppSpotlight && postPayload.tags && !postPayload.tags.includes('App Spotlight')) {
+      postPayload.tags = `${postPayload.tags}, App Spotlight`;
+    }
 
-    // Step 6: Create and AUTO-APPROVE Blog Post
+    // Step 6: Create and AUTO-APPROVE Blog Post (indexable on web + pushed to app)
     const newUpdate = await Update.create(postPayload);
 
     console.log(
-      `[AutoBlog] ✓ AUTO-APPROVED & PUBLISHED: ID ${newUpdate.id} (${slot.toUpperCase()} Edition) - "${postPayload.title}" | SEO: ${seoAudit.score}/100 (${seoAudit.wordCount} words)`
+      `[AutoBlog] ✓ AUTO-APPROVED & PUBLISHED: ID ${newUpdate.id} (${slot.toUpperCase()} Edition) - "${postPayload.title}" | SEO: ${seoAudit.score}/100 (${seoAudit.wordCount} words) | Images: ${images.length}`
     );
 
     // Dispatch push notification to all mobile app investors
     try {
       const { sendInvestorNotification } = require('./notificationService');
+      const pushTitle = isAppSpotlight ? '⚡ Live Dholera App Alert' : 'New Dholera Intelligence Report';
       await sendInvestorNotification(
-        'New Dholera Intelligence Report',
+        pushTitle,
         postPayload.title,
         {
           type: 'insight',
           id: newUpdate.id.toString(),
           slug: newUpdate.slug || '',
           title: postPayload.title,
-          imageUrl: imageUrl || ''
+          imageUrl: imageUrl || '',
+          slot
         }
       );
       console.log(`[AutoBlog] ✓ Push notification dispatched to topic 'investors' for "${postPayload.title}"`);
@@ -816,12 +871,15 @@ async function runDaily(options = {}) {
 
 module.exports = {
   CURATED_TOPICS,
+  DAILY_SLOTS,
   checkAndRunDailySlot,
   executeSlotPipeline,
   getCurrentIstSlot,
   hasSlotRunToday,
+  injectInlineFigures,
   prepareAndAuditAutoBlogPost,
   runDaily,
+  selectImagesForBlog,
   verifyNewsWithGemini,
   generateBlogPost,
   generateImageForBlog,

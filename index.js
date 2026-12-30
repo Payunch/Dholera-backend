@@ -436,9 +436,8 @@ app.use('/api/import', require('./routes/import'));
 const PORT = process.env.PORT || 3000;
 const AUTO_BLOG_TIMEZONE = 'Asia/Kolkata';
 const AUTO_BLOG_TEST_DATE = '2026-08-08';
-// Run daily at 8:00 AM IST: full web blogs on odd dates and concise app news
-// on even dates.
-const AUTO_BLOG_CRON = process.env.AUTO_BLOG_CRON || '0 8 * * *';
+// Run 7 daily IST slots: 6 AM (web), 8 AM (app), 10 AM (web), 12 PM (app), 2 PM (web), 4 PM (app), 6 PM (web)
+const AUTO_BLOG_CRON = process.env.AUTO_BLOG_CRON || '0 6,8,10,12,14,16,18 * * *';
 let autoBlogRunInProgress = false;
 
 // This cron expression includes today's IST date and the task stops after its
