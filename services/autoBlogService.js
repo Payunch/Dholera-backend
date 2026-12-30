@@ -301,7 +301,7 @@ Respond strictly in valid JSON format with double-quoted keys:
     for (let attempt = 1; attempt <= 2; attempt++) {
       try {
         const text = await callGemini(attempt === 1 ? prompt : `${prompt}\n\nIMPORTANT: Return ONLY valid JSON. No markdown backticks.`, {
-          maxTokens: 6000,
+          maxTokens: 16384,
           json: true
         });
         const parsed = parseGeminiJson(text);
