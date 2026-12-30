@@ -421,12 +421,13 @@ const VERIFIED_CLOUDINARY_POOL = [
 ];
 
 /**
- * Generates up to `count` fresh topic-specific editorial images via Hugging Face
- * Inference API (FLUX.1-schnell) and uploads them to Cloudinary.
+ * Generates up to `count` fresh topic-specific editorial images and uploads them
+ * to Cloudinary:
+ *   1) Primary: Hugging Face Inference API (HUGGINGFACE_TOKEN)
+ *   2) Else:    Free Pollinations.ai image generation (no API key needed)
  */
 async function generateAiImagesToCloudinary(blogTitle, count = 3) {
   const hfToken = (process.env.HUGGINGFACE_TOKEN || process.env.HF_TOKEN || '').trim();
-  if (!hfToken) return [];
   const { cloudinary } = require('./cloudinary');
   if (!cloudinary || !cloudinary.uploader) return [];
 
@@ -445,39 +446,66 @@ async function generateAiImagesToCloudinary(blogTitle, count = 3) {
   const ts = Date.now();
   const uploaded = [];
 
-  for (let i = 0; i < prompts.length; i++) {
-    try {
-      const resp = await axios.post(
-        'https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-schnell',
-        { inputs: prompts[i] },
-        {
-          headers: {
-            Authorization: `Bearer ${hfToken}`,
-            Accept: 'image/jpeg',
-            'Content-Type': 'application/json'
-          },
-          responseType: 'arraybuffer',
-          timeout: 45000
-        }
+  const uploadBufToCloudinary = (buf, idx) =>
+    new Promise((resolve, reject) => {
+      const publicId = `auto-${slugBase}-${ts}-fig${idx + 1}`;
+      const stream = cloudinary.uploader.upload_stream(
+        { folder: 'dholera/images', public_id: publicId, resource_type: 'image', overwrite: true },
+        (err, result) => (err ? reject(err) : resolve(result?.secure_url || null))
       );
-      const buf = Buffer.from(resp.data);
-      if (buf.length < 4096) continue;
-      const publicId = `auto-${slugBase}-${ts}-fig${i + 1}`;
-      const url = await new Promise((resolve, reject) => {
-        const stream = cloudinary.uploader.upload_stream(
-          { folder: 'dholera/images', public_id: publicId, resource_type: 'image', overwrite: true },
-          (err, result) => (err ? reject(err) : resolve(result?.secure_url || null))
+      stream.end(buf);
+    });
+
+  let hfDisabled = !hfToken;
+
+  for (let i = 0; i < prompts.length; i++) {
+    let url = null;
+
+    if (!hfDisabled) {
+      try {
+        const resp = await axios.post(
+          'https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-schnell',
+          { inputs: prompts[i] },
+          {
+            headers: {
+              Authorization: `Bearer ${hfToken}`,
+              Accept: 'image/jpeg',
+              'Content-Type': 'application/json'
+            },
+            responseType: 'arraybuffer',
+            timeout: 45000
+          }
         );
-        stream.end(buf);
-      });
-      if (url) uploaded.push(url);
-    } catch (err) {
-      const status = err.response?.status;
-      console.warn(`[AutoBlog] HF->Cloudinary image ${i + 1} skipped:`, err.message);
-      if (status === 401 || status === 402 || status === 403 || status === 410) {
-        break;
+        const buf = Buffer.from(resp.data);
+        if (buf.length >= 4096) {
+          url = await uploadBufToCloudinary(buf, i);
+        }
+      } catch (err) {
+        const status = err.response?.status;
+        console.warn(`[AutoBlog] HF->Cloudinary image ${i + 1} skipped:`, err.message);
+        if (status === 401 || status === 402 || status === 403 || status === 410) {
+          hfDisabled = true;
+        }
       }
     }
+
+    if (!url) {
+      try {
+        const pollUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompts[i])}?width=1024&height=576&nologo=true&seed=${ts + i}`;
+        const resp = await axios.get(pollUrl, {
+          responseType: 'arraybuffer',
+          timeout: 35000
+        });
+        const buf = Buffer.from(resp.data);
+        if (buf.length >= 4096) {
+          url = await uploadBufToCloudinary(buf, i);
+        }
+      } catch (err) {
+        console.warn(`[AutoBlog] Pollinations->Cloudinary image ${i + 1} skipped:`, err.message);
+      }
+    }
+
+    if (url) uploaded.push(url);
   }
   return uploaded;
 }
