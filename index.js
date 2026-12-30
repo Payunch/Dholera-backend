@@ -437,6 +437,8 @@ const PORT = process.env.PORT || 3000;
 const AUTO_BLOG_TIMEZONE = 'Asia/Kolkata';
 const AUTO_BLOG_TEST_DATE = '2026-08-08';
 // Run 7 daily IST slots: 6 AM (web), 8 AM (app), 10 AM (web), 12 PM (app), 2 PM (web), 4 PM (app), 6 PM (web)
+// Prepare each blog 20 minutes early (:40) with 3 images + SEO, then publish/display at :00.
+const AUTO_BLOG_PREPARE_CRON = process.env.AUTO_BLOG_PREPARE_CRON || '40 5,7,9,11,13,15,17 * * *';
 const AUTO_BLOG_CRON = process.env.AUTO_BLOG_CRON || '0 6,8,10,12,14,16,18 * * *';
 let autoBlogRunInProgress = false;
 
@@ -501,6 +503,16 @@ async function runScheduledAutoBlog(trigger, forceSlot = null) {
     return await autoBlogService.checkAndRunDailySlot({ trigger, forceSlot });
   } catch (error) {
     console.error(`[AutoBlog] ${trigger} run failed:`, error.message);
+    return null;
+  }
+}
+
+async function runScheduledAutoBlogPrepare(trigger, forceSlot = null) {
+  try {
+    console.log(`[AutoBlog] Checking 20-min pre-generation window for ${trigger}...`);
+    return await autoBlogService.prepareUpcomingSlot({ trigger, forceSlot });
+  } catch (error) {
+    console.error(`[AutoBlog] ${trigger} prepare failed:`, error.message);
     return null;
   }
 }
@@ -725,15 +737,23 @@ const startServer = async () => {
     if (!isAutoBlogEnabled) {
       console.log('[AutoBlog] Automated cron blogging is DISABLED via environment configuration.');
     } else {
+      cron.schedule(AUTO_BLOG_PREPARE_CRON, () => {
+        void runScheduledAutoBlogPrepare('20m_early_prepare');
+      }, {
+        timezone: AUTO_BLOG_TIMEZONE
+      });
+
       cron.schedule(AUTO_BLOG_CRON, () => {
         void runScheduledAutoBlog('7slot_scheduled');
       }, {
         timezone: AUTO_BLOG_TIMEZONE
       });
 
-      console.log(`[AutoBlog] 7-slot schedule active: "${AUTO_BLOG_CRON}" (${AUTO_BLOG_TIMEZONE}).`);
+      console.log(`[AutoBlog] 20m-early prepare cron active: "${AUTO_BLOG_PREPARE_CRON}" (${AUTO_BLOG_TIMEZONE}).`);
+      console.log(`[AutoBlog] 7-slot publish cron active: "${AUTO_BLOG_CRON}" (${AUTO_BLOG_TIMEZONE}).`);
 
       if (process.env.AUTO_BLOG_RUN_ON_STARTUP !== 'false') {
+        void runScheduledAutoBlogPrepare('startup prepare recovery');
         void runScheduledAutoBlog('startup recovery');
       }
     }

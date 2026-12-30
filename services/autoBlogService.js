@@ -409,65 +409,92 @@ const DAILY_SLOTS = [
   { id: 'web_18', startMin: 1080, endMin: 1200, channel: 'web', label: '6 PM Web SEO' }
 ];
 
-/**
- * Determines the current active 2-hour IST slot:
- * 6 AM (web), 8 AM (app), 10 AM (web), 12 PM (app), 2 PM (web), 4 PM (app), 6 PM (web).
- */
-function getCurrentIstSlot() {
+function getIstDateString(date = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: AUTO_BLOG_TIMEZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).format(date);
+}
+
+function getIstTotalMinutes(date = new Date()) {
   const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone: AUTO_BLOG_TIMEZONE,
     hour: 'numeric',
     minute: 'numeric',
     hour12: false
-  }).formatToParts(new Date());
+  }).formatToParts(date);
 
   const hour = Number(parts.find(p => p.type === 'hour').value);
   const minute = Number(parts.find(p => p.type === 'minute').value);
-  const totalMinutes = hour * 60 + minute;
+  return hour * 60 + minute;
+}
 
+/**
+ * Determines the current active 2-hour IST slot:
+ * 6 AM (web), 8 AM (app), 10 AM (web), 12 PM (app), 2 PM (web), 4 PM (app), 6 PM (web).
+ */
+function getCurrentIstSlot(date = new Date()) {
+  const totalMinutes = getIstTotalMinutes(date);
   const matched = DAILY_SLOTS.find(s => totalMinutes >= s.startMin && totalMinutes < s.endMin);
   return matched ? matched.id : null;
 }
 
 /**
- * Checks if a blog post for today's active slot has already been generated.
+ * Returns the upcoming slot ID when within `leadMinutes` (default 20m) before
+ * its scheduled publish minute (e.g. 11:40–11:59 IST -> 'app_12').
  */
-async function hasSlotRunToday(slot) {
-  try {
-    const todayStr = new Intl.DateTimeFormat('en-CA', {
-      timeZone: AUTO_BLOG_TIMEZONE,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit'
-    }).format(new Date()); // 'YYYY-MM-DD'
+function getUpcomingPrepareSlot(leadMinutes = 20, date = new Date()) {
+  const totalMinutes = getIstTotalMinutes(date);
+  const matched = DAILY_SLOTS.find(
+    s => totalMinutes >= (s.startMin - leadMinutes) && totalMinutes < s.startMin
+  );
+  return matched ? matched.id : null;
+}
 
-    // Check AutoBlogRuns
-    const existingRun = await AutoBlogRun.findOne({
+/**
+ * Computes the exact scheduled Date for a slot today in IST.
+ */
+function getScheduledSlotDate(slotId, baseDate = new Date()) {
+  const slotObj = DAILY_SLOTS.find(s => s.id === slotId);
+  if (!slotObj) return baseDate;
+  const dateStr = getIstDateString(baseDate);
+  const hh = String(Math.floor(slotObj.startMin / 60)).padStart(2, '0');
+  const mm = String(slotObj.startMin % 60).padStart(2, '0');
+  return new Date(`${dateStr}T${hh}:${mm}:00+05:30`);
+}
+
+/**
+ * Checks if a blog post for today's slot has already reached one of `statuses`.
+ */
+async function findTodaySlotRun(slot, statuses = ['published']) {
+  try {
+    const todayStr = getIstDateString();
+    const runs = await AutoBlogRun.findAll({
       where: {
-        status: 'published',
+        status: statuses,
         contentMode: slot
       },
-      order: [['completedAt', 'DESC']]
+      order: [['id', 'DESC']],
+      limit: 5
     });
 
-    if (existingRun && existingRun.completedAt) {
-      const runDateStr = new Intl.DateTimeFormat('en-CA', {
-        timeZone: AUTO_BLOG_TIMEZONE,
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit'
-      }).format(new Date(existingRun.completedAt));
-
-      if (runDateStr === todayStr) {
-        return true;
+    for (const run of runs) {
+      const refDate = run.completedAt || run.startedAt || run.createdAt;
+      if (refDate && getIstDateString(new Date(refDate)) === todayStr) {
+        return run;
       }
     }
-
-    return false;
+    return null;
   } catch (err) {
     console.warn('[AutoBlog] Error checking slot status:', err.message);
-    return false;
+    return null;
   }
+}
+
+async function hasSlotRunToday(slot) {
+  return Boolean(await findTodaySlotRun(slot, ['published']));
 }
 
 function ensureEvergreenInternalLinks(content, focusKeyword) {
@@ -658,12 +685,38 @@ function prepareAndAuditAutoBlogPost(blogData, { sourceUrl, imageUrl = null } = 
   };
 }
 
+async function dispatchSlotPushNotification(newUpdate, slot) {
+  try {
+    const { sendInvestorNotification } = require('./notificationService');
+    const isAppSpotlight = String(slot).startsWith('app_');
+    const pushTitle = isAppSpotlight ? '⚡ Live Dholera App Alert' : 'New Dholera Intelligence Report';
+    await sendInvestorNotification(
+      pushTitle,
+      newUpdate.title,
+      {
+        type: 'insight',
+        id: newUpdate.id.toString(),
+        slug: newUpdate.slug || '',
+        title: newUpdate.title,
+        imageUrl: newUpdate.imageUrl || '',
+        slot
+      }
+    );
+    console.log(`[AutoBlog] ✓ Push notification dispatched to topic 'investors' for "${newUpdate.title}"`);
+  } catch (notifErr) {
+    console.warn('[AutoBlog] Push notification dispatch failed:', notifErr.message);
+  }
+}
+
 /**
  * Main execution pipeline for an auto-blog slot.
- * Generates, verifies, auto-approves, and publishes the blog post.
+ * When `publishImmediately` is false (20-min pre-generation mode), saves the
+ * verified post with `published: false` and `publishedAt` set to the exact
+ * slot timestamp so it can be flipped live at `:00` with zero delay.
  */
-async function executeSlotPipeline(slot, triggerSource = 'scheduled') {
-  console.log(`[AutoBlog] >>> Executing ${slot.toUpperCase()} edition auto-blog (Trigger: ${triggerSource})...`);
+async function executeSlotPipeline(slot, triggerSource = 'scheduled', { publishImmediately = true } = {}) {
+  const modeLabel = publishImmediately ? 'Executing' : 'Pre-generating (20m early)';
+  console.log(`[AutoBlog] >>> ${modeLabel} ${slot.toUpperCase()} edition auto-blog (Trigger: ${triggerSource})...`);
 
   const run = await AutoBlogRun.create({
     startedAt: new Date(),
@@ -786,33 +839,32 @@ async function executeSlotPipeline(slot, triggerSource = 'scheduled') {
       postPayload.tags = `${postPayload.tags}, App Spotlight`;
     }
 
-    // Step 6: Create and AUTO-APPROVE Blog Post (indexable on web + pushed to app)
+    if (!publishImmediately) {
+      postPayload.published = false;
+      postPayload.isApproved = true;
+      postPayload.publishedAt = getScheduledSlotDate(slot);
+    }
+
+    // Step 6: Save Blog Post (either scheduled draft for :00 release, or live immediately)
     const newUpdate = await Update.create(postPayload);
+
+    if (!publishImmediately) {
+      console.log(
+        `[AutoBlog] ✓ PREPARED (20m early): ID ${newUpdate.id} (${slot.toUpperCase()} Edition) - "${postPayload.title}" | SEO: ${seoAudit.score}/100 (${seoAudit.wordCount} words) | Images: ${images.length} | Scheduled: ${postPayload.publishedAt.toISOString()}`
+      );
+      await finishRun(
+        'prepared',
+        `Prepared ${slot} blog for ${postPayload.publishedAt.toISOString()}: ${postPayload.title} | SEO Score: ${seoAudit.score}/100 | Words: ${seoAudit.wordCount}`,
+        newUpdate.id
+      );
+      return newUpdate;
+    }
 
     console.log(
       `[AutoBlog] ✓ AUTO-APPROVED & PUBLISHED: ID ${newUpdate.id} (${slot.toUpperCase()} Edition) - "${postPayload.title}" | SEO: ${seoAudit.score}/100 (${seoAudit.wordCount} words) | Images: ${images.length}`
     );
 
-    // Dispatch push notification to all mobile app investors
-    try {
-      const { sendInvestorNotification } = require('./notificationService');
-      const pushTitle = isAppSpotlight ? '⚡ Live Dholera App Alert' : 'New Dholera Intelligence Report';
-      await sendInvestorNotification(
-        pushTitle,
-        postPayload.title,
-        {
-          type: 'insight',
-          id: newUpdate.id.toString(),
-          slug: newUpdate.slug || '',
-          title: postPayload.title,
-          imageUrl: imageUrl || '',
-          slot
-        }
-      );
-      console.log(`[AutoBlog] ✓ Push notification dispatched to topic 'investors' for "${postPayload.title}"`);
-    } catch (notifErr) {
-      console.warn('[AutoBlog] Push notification dispatch failed:', notifErr.message);
-    }
+    await dispatchSlotPushNotification(newUpdate, slot);
 
     await finishRun(
       'published',
@@ -829,8 +881,37 @@ async function executeSlotPipeline(slot, triggerSource = 'scheduled') {
 }
 
 /**
- * Checks if today's slot is due, and if so, triggers it.
- * Called both on scheduled cron AND when a user opens the mobile app.
+ * Pre-generates a blog post (with 3 images + 18-rule SEO audit) 20 minutes before
+ * its scheduled publish slot so it is ready to display instantaneously at `:00`.
+ */
+async function prepareUpcomingSlot({ trigger = 'scheduled_prepare', forceSlot = null, leadMinutes = 20 } = {}) {
+  if (isAutoBlogSlotRunning) {
+    console.log('[AutoBlog] Another slot task is already in progress, skipping prepare.');
+    return { status: 'in_progress' };
+  }
+
+  const slot = forceSlot || getUpcomingPrepareSlot(leadMinutes);
+  if (!slot) {
+    return { status: 'outside_prepare_window' };
+  }
+
+  isAutoBlogSlotRunning = true;
+  try {
+    const existing = await findTodaySlotRun(slot, ['prepared', 'published']);
+    if (existing) {
+      return { status: `already_${existing.status}`, slot };
+    }
+
+    const post = await executeSlotPipeline(slot, trigger, { publishImmediately: false });
+    return { status: post ? 'prepared' : 'failed', slot, post };
+  } finally {
+    isAutoBlogSlotRunning = false;
+  }
+}
+
+/**
+ * Checks if today's slot is due, and if so, publishes the 20-min pre-prepared
+ * post immediately (or generates + publishes as a fallback if none was prepared).
  */
 async function checkAndRunDailySlot({ trigger = 'scheduled', forceSlot = null } = {}) {
   if (isAutoBlogSlotRunning) {
@@ -851,7 +932,28 @@ async function checkAndRunDailySlot({ trigger = 'scheduled', forceSlot = null } 
       return { status: 'already_published', slot };
     }
 
-    const post = await executeSlotPipeline(slot, trigger);
+    const preparedRun = await findTodaySlotRun(slot, ['prepared']);
+    if (preparedRun && preparedRun.updateId) {
+      const preparedPost = await Update.findByPk(preparedRun.updateId);
+      if (preparedPost) {
+        await preparedPost.update({
+          published: true,
+          isApproved: true,
+          isExclusive: false,
+          publishedAt: new Date()
+        });
+        await preparedRun.update({
+          status: 'published',
+          details: `${preparedRun.details || ''} | Displayed at ${new Date().toISOString()} (${trigger})`.trim(),
+          completedAt: new Date()
+        });
+        console.log(`[AutoBlog] ✓ DISPLAYED PRE-PREPARED BLOG: ID ${preparedPost.id} (${slot.toUpperCase()}) - "${preparedPost.title}"`);
+        await dispatchSlotPushNotification(preparedPost, slot);
+        return { status: 'success', slot, post: preparedPost, prePrepared: true };
+      }
+    }
+
+    const post = await executeSlotPipeline(slot, trigger, { publishImmediately: true });
     return { status: post ? 'success' : 'failed', slot, post };
   } finally {
     isAutoBlogSlotRunning = false;
@@ -875,9 +977,12 @@ module.exports = {
   checkAndRunDailySlot,
   executeSlotPipeline,
   getCurrentIstSlot,
+  getScheduledSlotDate,
+  getUpcomingPrepareSlot,
   hasSlotRunToday,
   injectInlineFigures,
   prepareAndAuditAutoBlogPost,
+  prepareUpcomingSlot,
   runDaily,
   selectImagesForBlog,
   verifyNewsWithGemini,
