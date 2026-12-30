@@ -3,6 +3,9 @@ const { GoogleGenerativeAI } = require('@google/generative-ai');
 const { Update, AutoBlogRun } = require('../models');
 const fs = require('fs');
 const path = require('path');
+const { execFile } = require('child_process');
+const { promisify } = require('util');
+const execFileAsync = promisify(execFile);
 const axios = require('axios');
 const crypto = require('crypto');
 const {
@@ -94,11 +97,35 @@ async function callOpenAICompat(endpoint, apiKey, model, prompt, { maxTokens = 1
   return content;
 }
 
+async function callAgyCli(prompt, { timeoutMs = 120000 } = {}) {
+  const agyBin = fs.existsSync('/home/opc/.local/bin/agy') ? '/home/opc/.local/bin/agy' : 'agy';
+  const env = { ...process.env };
+  delete env.GEMINI_API_KEY;
+  delete env.GEMINI_API_KEY_2;
+  delete env.GEMINI_API_KEY_free;
+  delete env.GOOGLE_API_KEY;
+  if (!env.HOME && fs.existsSync('/home/opc')) env.HOME = '/home/opc';
+  env.PATH = `/home/opc/.local/bin:${env.PATH || '/usr/local/bin:/usr/bin:/bin'}`;
+
+  const { stdout } = await execFileAsync(
+    agyBin,
+    ['-p', prompt, '--disable-slash-commands', '--output-format', 'text'],
+    { env, timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024 }
+  );
+  const out = String(stdout || '').trim();
+  if (!out) throw new Error('agy CLI returned empty output');
+  return out;
+}
+
 /**
  * Robust caller across all Jarvis LLM APIs:
- * Gemini (multi-key/model) -> NVIDIA NIM -> OpenRouter -> Groq -> Hugging Face
+ * Gemini (multi-key/model) -> NVIDIA NIM -> OpenRouter -> Groq -> Antigravity CLI (agy)
  */
-async function callGemini(prompt, { maxTokens = 6000, json = false } = {}) {
+async function callGemini(prompt, { maxTokens = 6000, json = false, forceAgy = false } = {}) {
+  if (forceAgy) {
+    console.log('[AutoBlog] Invoking Antigravity CLI (agy) for final 100/100 SEO & 2550+ word rescue...');
+    return callAgyCli(`${prompt}\n\nIMPORTANT: Return ONLY valid JSON. No markdown backticks.`);
+  }
   const apiKeys = getGeminiApiKeys();
   let lastError = null;
 
@@ -153,7 +180,15 @@ async function callGemini(prompt, { maxTokens = 6000, json = false } = {}) {
     }
   }
 
-  throw lastError || new Error('No LLM API keys configured (Gemini, NVIDIA, OpenRouter, Groq, HuggingFace).');
+  try {
+    console.log('[AutoBlog] All API providers failed — falling back to Antigravity CLI (agy)...');
+    return await callAgyCli(`${prompt}\n\nIMPORTANT: Return ONLY valid JSON. No markdown backticks.`);
+  } catch (agyErr) {
+    lastError = agyErr;
+    console.warn(`[AutoBlog] Antigravity CLI (agy) error: ${agyErr.message}`);
+  }
+
+  throw lastError || new Error('No LLM API keys or agy CLI available.');
 }
 
 function stripCodeFences(text) {
@@ -376,7 +411,8 @@ Respond strictly in valid JSON format with double-quoted keys:
       try {
         const text = await callGemini(attempt === 1 ? prompt : `${prompt}\n\nIMPORTANT: Return ONLY valid JSON. No markdown backticks.`, {
           maxTokens: 16384,
-          json: true
+          json: true,
+          forceAgy: Boolean(options.forceAgy)
         });
         const parsed = parseGeminiJson(text);
         if (parsed && (parsed.title || parsed.title_en) && (parsed.content || parsed.content_en)) {
@@ -1009,12 +1045,16 @@ async function executeSlotPipeline(slot, triggerSource = 'scheduled', { publishI
       return null;
     }
 
-    // Step 4: Pick 3 distinct images (cover + 2 inline figures) before SEO audit
+    // Step 4: Guarantee 3 distinct images (cover + 2 inline figures) before SEO audit
     let images = [];
     try {
       images = await selectImagesForBlog(blogData.title_en || blogData.title || candidateTitle, 3);
     } catch (imgErr) {
       console.warn('[AutoBlog] Image selection fallback:', imgErr.message);
+    }
+    for (const fallbackImg of VERIFIED_CLOUDINARY_POOL) {
+      if (images.length >= 3) break;
+      if (!images.includes(fallbackImg)) images.push(fallbackImg);
     }
     const imageUrl = images[0] || null;
     if (blogData.content_en) {
@@ -1059,8 +1099,41 @@ async function executeSlotPipeline(slot, triggerSource = 'scheduled', { publishI
           else if (retryData.content) retryData.content = appBanner + retryData.content;
         }
         const retryPrepared = prepareAndAuditAutoBlogPost(retryData, { sourceUrl: candidateSourceUrl, imageUrl });
-        if (!retryPrepared.rejected && retryPrepared.seoAudit.score > prepared.seoAudit.score) {
+        if (!retryPrepared.rejected && (prepared.rejected || retryPrepared.seoAudit.score > prepared.seoAudit.score || retryPrepared.seoAudit.wordCount > prepared.seoAudit.wordCount)) {
           prepared = retryPrepared;
+        }
+      }
+    }
+
+    // Final Antigravity CLI (agy) rescue gate: if still < 100 SEO or < 2550 words or rejected, let agy fix it cleanly
+    if (prepared.rejected || prepared.seoAudit.score < 100 || prepared.seoAudit.wordCount < 2550) {
+      const curScore = prepared.seoAudit?.score ?? 0;
+      const curWords = prepared.seoAudit?.wordCount ?? 0;
+      const failedChecks = (prepared.seoAudit?.checks || [])
+        .filter(c => !c.passed)
+        .map(c => c.improvement || c.label || c.id)
+        .slice(0, 6);
+      const agyFeedback = `Final quality gate triggered (score=${curScore}/100, words=${curWords}, rejected=${Boolean(prepared.rejected)} ${prepared.reason || ''}). Must achieve 100/100 SEO, 2,550–3,000 English words, 3 images, and >= 65% Gujarati/Hindi parity. Fix: ${failedChecks.join('; ') || 'expand depth and pass all 18 SEO rules'}`;
+      console.warn(`[AutoBlog] Final agy gate: ${agyFeedback}`);
+      const agyData = await generateBlogPost(candidateTitle, candidateContent, candidateSourceUrl, {
+        contentMode: slot,
+        retryFeedback: agyFeedback,
+        forceAgy: true
+      });
+      if (agyData) {
+        if (agyData.content_en) {
+          agyData.content_en = injectInlineFigures(agyData.content_en, images, agyData.title_en || candidateTitle, agyData.title_en || candidateTitle);
+        } else if (agyData.content) {
+          agyData.content = injectInlineFigures(agyData.content, images, agyData.title || candidateTitle, agyData.title || candidateTitle);
+        }
+        if (isAppSpotlight) {
+          const appBanner = `<div class="bg-orange-50 border border-orange-200 rounded-xl p-4 my-5"><p class="text-sm font-semibold text-orange-900 mb-1">📲 Dholera App Spotlight — Instant Plot &amp; Infrastructure Alerts</p><p class="text-sm text-orange-800 mb-0">Get real-time TP scheme updates, NA plot rate alerts, and verified site-visit booking directly on your phone. <a href="/downloads/dholera.apk" class="font-bold underline">Download the Dholera App</a>.</p></div>`;
+          if (agyData.content_en) agyData.content_en = appBanner + agyData.content_en;
+          else if (agyData.content) agyData.content = appBanner + agyData.content;
+        }
+        const agyPrepared = prepareAndAuditAutoBlogPost(agyData, { sourceUrl: candidateSourceUrl, imageUrl });
+        if (!agyPrepared.rejected && (prepared.rejected || agyPrepared.seoAudit.score >= prepared.seoAudit.score)) {
+          prepared = agyPrepared;
         }
       }
     }
