@@ -35,36 +35,49 @@ const AUTO_BLOG_TIMEZONE = 'Asia/Kolkata';
 // In-memory mutex to prevent concurrent runs (e.g. rapid multiple app-opens)
 let isAutoBlogSlotRunning = false;
 
+function getGeminiApiKeys() {
+  const candidates = [
+    process.env.GEMINI_API_KEY_free,
+    process.env.GEMINI_API_KEY,
+    process.env.GEMINI_API_KEY_2
+  ]
+    .map(v => String(v || '').trim())
+    .filter(Boolean);
+  return [...new Set(candidates)];
+}
+
 function getGeminiApiKey() {
-  return process.env.GEMINI_API_KEY_free || process.env.GEMINI_API_KEY || '';
+  return getGeminiApiKeys()[0] || '';
 }
 
 /**
- * Robust caller for Gemini API with model fallback
+ * Robust caller for Gemini API with multi-key and model fallback
  */
 async function callGemini(prompt, { maxTokens = 6000, json = false } = {}) {
-  const apiKey = getGeminiApiKey();
-  if (!apiKey) {
-    throw new Error('Neither GEMINI_API_KEY_free nor GEMINI_API_KEY is configured.');
+  const apiKeys = getGeminiApiKeys();
+  if (apiKeys.length === 0) {
+    throw new Error('Neither GEMINI_API_KEY_free, GEMINI_API_KEY, nor GEMINI_API_KEY_2 is configured.');
   }
 
-  const aiClient = new GoogleGenerativeAI(apiKey);
   let lastError = null;
 
-  for (const modelName of GEMINI_MODELS) {
-    try {
-      const model = aiClient.getGenerativeModel({ model: modelName });
-      const response = await model.generateContent({
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: {
-          maxOutputTokens: maxTokens,
-          ...(json ? { responseMimeType: 'application/json' } : {})
-        }
-      });
-      return response.response.text();
-    } catch (err) {
-      lastError = err;
-      console.warn(`[AutoBlog] Model ${modelName} encountered error: ${err.message}. Trying next fallback...`);
+  for (const apiKey of apiKeys) {
+    const aiClient = new GoogleGenerativeAI(apiKey);
+    for (const modelName of GEMINI_MODELS) {
+      try {
+        const model = aiClient.getGenerativeModel({ model: modelName });
+        const response = await model.generateContent({
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          generationConfig: {
+            maxOutputTokens: maxTokens,
+            ...(json ? { responseMimeType: 'application/json' } : {})
+          }
+        });
+        return response.response.text();
+      } catch (err) {
+        lastError = err;
+        console.warn(`[AutoBlog] Model ${modelName} encountered error: ${err.message}. Trying next fallback...`);
+      }
     }
   }
 

@@ -138,7 +138,7 @@ function stripCodeFences(text) {
 }
 
 async function generateBavaTranslations({ title, content }) {
-  const geminiApiKey = process.env.GEMINI_API_KEY;
+  const geminiApiKey = process.env.GEMINI_API_KEY || process.env.GEMINI_API_KEY_2 || process.env.GEMINI_API_KEY_free;
   if (!geminiApiKey) {
     throw new Error('GEMINI_API_KEY is not configured');
   }
