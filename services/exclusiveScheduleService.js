@@ -1,6 +1,7 @@
 const { Op } = require('sequelize');
 const { Update } = require('../models');
 const { sendInvestorNotification } = require('./notificationService');
+const { triggerFrontendRevalidate } = require('./revalidateService');
 
 const EXCLUSIVE_SERIES_TAG_PREFIX = 'exclusive_day_';
 
@@ -206,6 +207,8 @@ async function publishNextExclusiveMorning() {
     nextPost.isApproved = true;
     nextPost.publishedAt = new Date();
     await nextPost.save();
+
+    triggerFrontendRevalidate({ slug: nextPost.slug, id: nextPost.id }).catch(() => {});
 
     await sendInvestorNotification(
       'Exclusive Morning Briefing',

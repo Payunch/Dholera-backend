@@ -18,6 +18,7 @@ const {
   normalizeFocusKeyword
 } = require('./blogSeoScorer');
 const { cleanHtml, cleanText } = require('../utils/sanitize');
+const { triggerFrontendRevalidate } = require('./revalidateService');
 
 const parser = new Parser();
 
@@ -938,6 +939,8 @@ async function executeSlotPipeline(slot, triggerSource = 'scheduled', { publishI
 
     await dispatchSlotPushNotification(newUpdate, slot);
 
+    triggerFrontendRevalidate({ slug: newUpdate.slug, id: newUpdate.id }).catch(() => {});
+
     await finishRun(
       'published',
       `Published ${slot} blog: ${postPayload.title} | SEO Score: ${seoAudit.score}/100 | Words: ${seoAudit.wordCount} | Internal Links: ${seoAudit.internalLinks} | External Links: ${seoAudit.externalLinks} | FAQs: ${seoAudit.faqs}`,
@@ -1021,6 +1024,7 @@ async function checkAndRunDailySlot({ trigger = 'scheduled', forceSlot = null } 
         });
         console.log(`[AutoBlog] ✓ DISPLAYED PRE-PREPARED BLOG: ID ${preparedPost.id} (${slot.toUpperCase()}) - "${preparedPost.title}"`);
         await dispatchSlotPushNotification(preparedPost, slot);
+        triggerFrontendRevalidate({ slug: preparedPost.slug, id: preparedPost.id }).catch(() => {});
         return { status: 'success', slot, post: preparedPost, prePrepared: true };
       }
     }

@@ -7,6 +7,7 @@ const { translateBlogPost, generateBavaTranslations } = require('../services/tra
 const { reviewBlogForSeo, verifyManualBlogWithGeminiFree } = require('../services/seoReviewService');
 const { makeSlug, normalizeFocusKeyword } = require('../services/blogSeoScorer');
 const { notifySearchEngines } = require('../services/indexingService');
+const { triggerFrontendRevalidate } = require('../services/revalidateService');
 const path = require('path');
 
 const isRemotePath = (p) => typeof p === 'string' && (p.startsWith('http://') || p.startsWith('https://'));
@@ -360,6 +361,10 @@ exports.createUpdate = async (req, res) => {
       );
     }
 
+    if (update.published && update.isApproved) {
+      triggerFrontendRevalidate({ slug: update.slug, id: update.id }).catch(() => {});
+    }
+
     // Background auto-translation into Bava Hindi & Gujarati if not provided
     if (!update.title_hi || !update.title_gu) {
       generateBavaTranslations({ title: update.title, content: update.content })
@@ -399,6 +404,7 @@ exports.updateUpdate = async (req, res) => {
     const update = await Update.findByPk(req.params.id);
     if (!update) return res.status(404).json({ error: 'Update not found' });
     const wasPublished = Boolean(update.published && update.isApproved);
+    const prevSlug = update.slug;
 
     const { title, content, title_gu, content_gu, title_hi, content_hi, category, published, isApproved, isExclusive, imageUrl, imagePosition, publishedAt, author, tags, seoTitle, seoDescription, seoKeywords, focusKeyword, slug, imageAltText, imageTitle } = req.body;
 
@@ -486,6 +492,17 @@ exports.updateUpdate = async (req, res) => {
       );
     }
 
+    if (wasPublished || isNowPublished) {
+      const oldSlugPaths = (wasPublished && prevSlug && prevSlug !== update.slug)
+        ? [`/blogs/${prevSlug}`, `/hi/blogs/${prevSlug}`, `/gu/blogs/${prevSlug}`]
+        : undefined;
+      triggerFrontendRevalidate({
+        slug: update.slug,
+        id: update.id,
+        ...(oldSlugPaths ? { paths: oldSlugPaths } : {})
+      }).catch(() => {});
+    }
+
     // Background auto-translation into Bava Hindi & Gujarati if missing or requested
     if ((!update.title_hi || !update.title_gu) || (req.body.autoTranslate === 'true')) {
       generateBavaTranslations({ title: update.title, content: update.content })
@@ -524,7 +541,12 @@ exports.deleteUpdate = async (req, res) => {
   try {
     const update = await Update.findByPk(req.params.id);
     if (!update) return res.status(404).json({ error: 'Update not found' });
+    const wasPublished = Boolean(update.published);
+    const revalidatePayload = { slug: update.slug, id: update.id };
     await update.destroy();
+    if (wasPublished) {
+      triggerFrontendRevalidate(revalidatePayload).catch(() => {});
+    }
     res.json({ message: 'Update deleted' });
   } catch (err) {
     console.error('[updatesController.deleteUpdate]', err);
