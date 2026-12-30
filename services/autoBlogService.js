@@ -342,13 +342,81 @@ const VERIFIED_CLOUDINARY_POOL = [
 ];
 
 /**
+ * Generates up to `count` fresh topic-specific editorial images via Hugging Face
+ * Inference API (FLUX.1-schnell) and uploads them to Cloudinary.
+ */
+async function generateAiImagesToCloudinary(blogTitle, count = 3) {
+  const hfToken = (process.env.HUGGINGFACE_TOKEN || process.env.HF_TOKEN || '').trim();
+  if (!hfToken) return [];
+  const { cloudinary } = require('./cloudinary');
+  if (!cloudinary || !cloudinary.uploader) return [];
+
+  const topic = String(blogTitle || 'Dholera SIR Smart City Gujarat').slice(0, 120);
+  const prompts = [
+    `Photorealistic aerial architectural render of ${topic}, modern smart city greenfield infrastructure in Gujarat India, golden hour sunlight, ultra detailed editorial photography`,
+    `Photorealistic wide angle shot of 6-lane expressway interchange and modern industrial logistics hub near Dholera SIR Gujarat, clear sky, editorial photo`,
+    `Photorealistic Indian family and property advisor inspecting demarcated residential NA plot with boundary markers in Dholera Gujarat, sunny day, natural photography`
+  ].slice(0, count);
+
+  const slugBase = topic
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/(^-|-$)/g, '')
+    .slice(0, 40) || 'dholera';
+  const ts = Date.now();
+  const uploaded = [];
+
+  for (let i = 0; i < prompts.length; i++) {
+    try {
+      const resp = await axios.post(
+        'https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-schnell',
+        { inputs: prompts[i] },
+        {
+          headers: {
+            Authorization: `Bearer ${hfToken}`,
+            Accept: 'image/jpeg',
+            'Content-Type': 'application/json'
+          },
+          responseType: 'arraybuffer',
+          timeout: 45000
+        }
+      );
+      const buf = Buffer.from(resp.data);
+      if (buf.length < 4096) continue;
+      const publicId = `auto-${slugBase}-${ts}-fig${i + 1}`;
+      const url = await new Promise((resolve, reject) => {
+        const stream = cloudinary.uploader.upload_stream(
+          { folder: 'dholera/images', public_id: publicId, resource_type: 'image', overwrite: true },
+          (err, result) => (err ? reject(err) : resolve(result?.secure_url || null))
+        );
+        stream.end(buf);
+      });
+      if (url) uploaded.push(url);
+    } catch (err) {
+      console.warn(`[AutoBlog] HF->Cloudinary image ${i + 1} skipped:`, err.message);
+    }
+  }
+  return uploaded;
+}
+
+/**
  * Selects up to `count` (default 3) distinct images for a blog post:
+ * 0) generates fresh AI images via HUGGINGFACE_TOKEN -> Cloudinary when configured
  * 1) prefers unused local assets/blog_images
  * 2) queries Cloudinary `dholera/images` excluding recently used Update images
  * 3) falls back to VERIFIED_CLOUDINARY_POOL.
  */
 async function selectImagesForBlog(blogTitle, count = 3) {
   const chosen = [];
+  try {
+    const aiUrls = await generateAiImagesToCloudinary(blogTitle, count);
+    for (const u of aiUrls) {
+      if (chosen.length < count && !chosen.includes(u)) chosen.push(u);
+    }
+  } catch (aiErr) {
+    console.warn('[AutoBlog] AI image batch warning:', aiErr.message);
+  }
+  if (chosen.length >= count) return chosen.slice(0, count);
   let recentlyUsedUrls = new Set();
   let recentlyUsedBasenames = new Set();
 
@@ -896,10 +964,31 @@ async function executeSlotPipeline(slot, triggerSource = 'scheduled', { publishI
     }
 
     // Step 5: Safety, Policy & 18-Rule SEO Gates (always public/indexable for SEO)
-    const prepared = prepareAndAuditAutoBlogPost(blogData, {
+    let prepared = prepareAndAuditAutoBlogPost(blogData, {
       sourceUrl: candidateSourceUrl,
       imageUrl
     });
+
+    if (!prepared.rejected && prepared.seoAudit.score < 90) {
+      console.warn(`[AutoBlog] SEO score ${prepared.seoAudit.score}/100 < 90, retrying generation once...`);
+      const retryData = await generateBlogPost(candidateTitle, candidateContent, candidateSourceUrl, { contentMode: slot });
+      if (retryData) {
+        if (retryData.content_en) {
+          retryData.content_en = injectInlineFigures(retryData.content_en, images, retryData.title_en || candidateTitle, retryData.title_en || candidateTitle);
+        } else if (retryData.content) {
+          retryData.content = injectInlineFigures(retryData.content, images, retryData.title || candidateTitle, retryData.title || candidateTitle);
+        }
+        if (isAppSpotlight) {
+          const appBanner = `<div class="bg-orange-50 border border-orange-200 rounded-xl p-4 my-5"><p class="text-sm font-semibold text-orange-900 mb-1">📲 Dholera App Spotlight — Instant Plot &amp; Infrastructure Alerts</p><p class="text-sm text-orange-800 mb-0">Get real-time TP scheme updates, NA plot rate alerts, and verified site-visit booking directly on your phone. <a href="/downloads/dholera.apk" class="font-bold underline">Download the Dholera App</a>.</p></div>`;
+          if (retryData.content_en) retryData.content_en = appBanner + retryData.content_en;
+          else if (retryData.content) retryData.content = appBanner + retryData.content;
+        }
+        const retryPrepared = prepareAndAuditAutoBlogPost(retryData, { sourceUrl: candidateSourceUrl, imageUrl });
+        if (!retryPrepared.rejected && retryPrepared.seoAudit.score > prepared.seoAudit.score) {
+          prepared = retryPrepared;
+        }
+      }
+    }
 
     if (prepared.rejected) {
       console.warn(`[AutoBlog] ${prepared.reason}`);
