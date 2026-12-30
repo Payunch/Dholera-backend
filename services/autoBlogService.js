@@ -342,19 +342,43 @@ const VERIFIED_CLOUDINARY_POOL = [
 
 /**
  * Selects up to `count` (default 3) distinct images for a blog post:
- * prefers unused local assets/blog_images, then falls back to verified Cloudinary URLs.
+ * 1) prefers unused local assets/blog_images
+ * 2) queries Cloudinary `dholera/images` excluding recently used Update images
+ * 3) falls back to VERIFIED_CLOUDINARY_POOL.
  */
 async function selectImagesForBlog(blogTitle, count = 3) {
   const chosen = [];
+  let recentlyUsedUrls = new Set();
+  let recentlyUsedBasenames = new Set();
+
+  try {
+    const recentUpdates = await Update.findAll({
+      attributes: ['imageUrl', 'content'],
+      order: [['id', 'DESC']],
+      limit: 30
+    });
+    for (const u of recentUpdates) {
+      if (u.imageUrl) {
+        recentlyUsedUrls.add(u.imageUrl);
+        recentlyUsedBasenames.add(path.basename(u.imageUrl));
+      }
+      const inlineMatches = String(u.content || '').match(/https?:\/\/[^"'\s>]+?\.(?:jpg|jpeg|png|webp)/gi) || [];
+      for (const m of inlineMatches) {
+        recentlyUsedUrls.add(m);
+        recentlyUsedBasenames.add(path.basename(m));
+      }
+    }
+  } catch (err) {
+    console.warn('[AutoBlog] Could not load recent image history:', err.message);
+  }
+
   try {
     const assetsDir = path.join(__dirname, '..', 'assets', 'blog_images');
     const uploadsDir = path.join(__dirname, '..', 'uploads', 'images');
     if (fs.existsSync(assetsDir)) {
       const allImages = fs.readdirSync(assetsDir).filter(f => /\.(jpg|jpeg|webp|png)$/i.test(f));
       if (allImages.length > 0) {
-        const updates = await Update.findAll({ attributes: ['imageUrl'] });
-        const used = new Set(updates.map(u => u.imageUrl).filter(Boolean).map(url => path.basename(url)));
-        let pool = allImages.filter(img => !used.has(img));
+        let pool = allImages.filter(img => !recentlyUsedBasenames.has(img));
         if (pool.length < count) pool = allImages;
         const shuffled = [...pool].sort(() => 0.5 - Math.random()).slice(0, count);
         if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
@@ -366,6 +390,33 @@ async function selectImagesForBlog(blogTitle, count = 3) {
     }
   } catch (error) {
     console.warn('[AutoBlog] Local image selection warning:', error.message);
+  }
+
+  if (chosen.length < count) {
+    try {
+      const { cloudinary } = require('./cloudinary');
+      if (cloudinary && cloudinary.api) {
+        const res = await cloudinary.api.resources({
+          type: 'upload',
+          prefix: 'dholera/images',
+          max_results: 100
+        });
+        const allCloud = (res?.resources || [])
+          .map(r => r.secure_url)
+          .filter(url => url && !/backend-connect-test/i.test(url));
+        const unusedCloud = allCloud.filter(
+          url => !recentlyUsedUrls.has(url) && !recentlyUsedBasenames.has(path.basename(url))
+        );
+        const pool = unusedCloud.length >= count ? unusedCloud : allCloud;
+        const shuffled = [...pool].sort(() => 0.5 - Math.random());
+        for (const url of shuffled) {
+          if (chosen.length >= count) break;
+          if (!chosen.includes(url)) chosen.push(url);
+        }
+      }
+    } catch (cloudErr) {
+      console.warn('[AutoBlog] Cloudinary pool lookup warning:', cloudErr.message);
+    }
   }
 
   for (const url of VERIFIED_CLOUDINARY_POOL) {
