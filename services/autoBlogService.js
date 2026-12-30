@@ -51,15 +51,36 @@ function getGeminiApiKey() {
   return getGeminiApiKeys()[0] || '';
 }
 
+async function callOpenAICompat(endpoint, apiKey, model, prompt, { maxTokens = 16384, json = false, provider = 'LLM' } = {}) {
+  const payload = {
+    model,
+    messages: [{ role: 'user', content: prompt }],
+    max_tokens: maxTokens,
+    temperature: 0.4
+  };
+  if (json) {
+    payload.response_format = { type: 'json_object' };
+  }
+  const resp = await axios.post(endpoint, payload, {
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json'
+    },
+    timeout: 90000
+  });
+  const content = resp.data?.choices?.[0]?.message?.content;
+  if (!content) {
+    throw new Error(`${provider} returned empty content`);
+  }
+  return content;
+}
+
 /**
- * Robust caller for Gemini API with multi-key and model fallback
+ * Robust caller across all Jarvis LLM APIs:
+ * Gemini (multi-key/model) -> NVIDIA NIM -> OpenRouter -> Groq -> Hugging Face
  */
 async function callGemini(prompt, { maxTokens = 6000, json = false } = {}) {
   const apiKeys = getGeminiApiKeys();
-  if (apiKeys.length === 0) {
-    throw new Error('Neither GEMINI_API_KEY_free, GEMINI_API_KEY, nor GEMINI_API_KEY_2 is configured.');
-  }
-
   let lastError = null;
 
   for (const apiKey of apiKeys) {
@@ -77,12 +98,49 @@ async function callGemini(prompt, { maxTokens = 6000, json = false } = {}) {
         return response.response.text();
       } catch (err) {
         lastError = err;
-        console.warn(`[AutoBlog] Model ${modelName} encountered error: ${err.message}. Trying next fallback...`);
+        console.warn(`[AutoBlog] Gemini ${modelName} error: ${err.message}. Trying next fallback...`);
       }
     }
   }
 
-  throw lastError;
+  const extraProviders = [
+    {
+      name: 'NVIDIA_NIM',
+      key: String(process.env.NVIDIA_API_KEY || '').trim(),
+      endpoint: 'https://integrate.api.nvidia.com/v1/chat/completions',
+      model: String(process.env.NVIDIA_MODEL || 'meta/llama-3.1-70b-instruct').trim()
+    },
+    {
+      name: 'OpenRouter',
+      key: String(process.env.OPEN_ROUTER_KEY || process.env.OPENROUTER_API_KEY || '').trim(),
+      endpoint: 'https://openrouter.ai/api/v1/chat/completions',
+      model: String(process.env.OPENROUTER_MODEL || 'meta-llama/llama-3.3-70b-instruct:free').trim()
+    },
+    {
+      name: 'Groq',
+      key: String(process.env.GROQ_API_KEY || '').trim(),
+      endpoint: 'https://api.groq.com/openai/v1/chat/completions',
+      model: String(process.env.GROQ_MODEL || 'llama-3.3-70b-versatile').trim()
+    },
+    {
+      name: 'HuggingFace',
+      key: String(process.env.HUGGINGFACE_TOKEN || '').trim(),
+      endpoint: 'https://router.huggingface.co/v1/chat/completions',
+      model: String(process.env.HF_TEXT_MODEL || 'Qwen/Qwen2.5-72B-Instruct').trim()
+    }
+  ].filter(p => Boolean(p.key));
+
+  for (const p of extraProviders) {
+    try {
+      console.log(`[AutoBlog] Falling back to ${p.name} (${p.model})...`);
+      return await callOpenAICompat(p.endpoint, p.key, p.model, prompt, { maxTokens, json, provider: p.name });
+    } catch (err) {
+      lastError = err;
+      console.warn(`[AutoBlog] ${p.name} error: ${err.message}. Trying next fallback...`);
+    }
+  }
+
+  throw lastError || new Error('No LLM API keys configured (Gemini, NVIDIA, OpenRouter, Groq, HuggingFace).');
 }
 
 function stripCodeFences(text) {
@@ -257,11 +315,12 @@ MANDATORY EDITORIAL & 18-RULE SEO PROTOCOL (Zero Tolerance for Policy Violations
 3. **No Fabrication:** Rely strictly on verified facts about Dholera SIR, DSIRDA, Gujarat Industrial Policy, and DMIC.
 4. **Single-Phrase Focus Keyword:** Choose ONE cohesive focusKeyword phrase with NO commas (e.g., "Dholera Airport 2026" or "Dholera Logistics Hub 2026"). Place it in the opening paragraph (first 100 words), at least one <h2> heading, seoTitle, seoDescription, slug, and imageAltText, maintaining 0.5%–1.8% natural keyword density.
 5. **Source Attribution & Authority Links:** Attribute the source in the first paragraph linking to: ${effectiveSourceUrl}. Also include 1 to 3 official authority external links (e.g. https://dholera.gujarat.gov.in, https://www.nicdc.in, https://www.aai.aero, or https://morth.nic.in) with rel="noopener noreferrer".
-6. **Length & Structure:** 1,050 to 1,400 words total. Include:
+6. **Length & Structure (2,550 to 3,000 Words):** Write an authoritative, deep-dive pillar article of **2,550 to 3,000 words** in English (content) targeting **100/100 SEO score**:
    - Engaging opening paragraph (<p class="lead">...</p>) containing focusKeyword
    - An Executive Snapshot callout box (<div class="my-6 p-5 bg-amber-50 border-l-4 border-amber-500 rounded-r-xl text-slate-800">...</div>)
-   - 4 to 6 descriptive <h2> sections (NEVER include <h1> inside content)
-   - A structured comparison <table> (e.g., TP1–TP6 zones, readiness, buyer profile)
+   - 6 to 8 descriptive <h2> sections with <h3> subsections (NEVER include <h1> inside content): cover What Changed, Infrastructure & DSIRDA Policy Impact, TP1–TP6 Zone Readiness & Price/Demand Comparison, 5-Point Legal & AnyROR 7/12 Buyer Verification Checklist, Infrastructure-Driven Growth & Timeline, and How to Book a Verified Site Visit.
+   - Maintain 0.5%–1.8% focusKeyword density (~16 to 25 natural occurrences across headings and body text).
+   - A structured comparison <table> (TP1–TP6 zones, readiness, infrastructure, buyer profile)
    - Shortcode {{cta_rate_sheet}} on its own paragraph before the FAQ section
    - Standard real estate risk disclaimer paragraph at the end.
 7. **Internal Links:** Naturally include 3 to 5 internal links selected ONLY from: ${EVERGREEN_PATHS.join(', ')} with inline front arrows (e.g. <a href="/tp-maps">→ Dholera TP Maps Directory</a>).
@@ -274,7 +333,7 @@ MANDATORY EDITORIAL & 18-RULE SEO PROTOCOL (Zero Tolerance for Policy Violations
    - slug: lowercase hyphen-separated (15–80 chars) containing focusKeyword
    - imageAltText: descriptive cover image ALT text naturally containing focusKeyword
    - tags: 4 to 8 comma-separated relevant topic tags
-10. **Multi-Lingual Completeness:** Provide full HTML translations in Gujarati (title_gu, content_gu) and Hindi (title_hi, content_hi).
+10. **Multi-Lingual Completeness:** Provide comprehensive HTML translations in Gujarati (title_gu, content_gu) and Hindi (title_hi, content_hi) — each at least 65% of the English word count (~1,700+ words) so translation parity checks pass cleanly.
 
 Source News Title: ${title}
 Source URL: ${effectiveSourceUrl}
@@ -969,8 +1028,8 @@ async function executeSlotPipeline(slot, triggerSource = 'scheduled', { publishI
       imageUrl
     });
 
-    if (!prepared.rejected && prepared.seoAudit.score < 90) {
-      console.warn(`[AutoBlog] SEO score ${prepared.seoAudit.score}/100 < 90, retrying generation once...`);
+    if (!prepared.rejected && prepared.seoAudit.score < 98) {
+      console.warn(`[AutoBlog] SEO score ${prepared.seoAudit.score}/100 < 98, retrying generation once for 100/100 target...`);
       const retryData = await generateBlogPost(candidateTitle, candidateContent, candidateSourceUrl, { contentMode: slot });
       if (retryData) {
         if (retryData.content_en) {
