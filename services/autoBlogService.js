@@ -52,22 +52,41 @@ function getGeminiApiKey() {
 }
 
 async function callOpenAICompat(endpoint, apiKey, model, prompt, { maxTokens = 16384, json = false, provider = 'LLM' } = {}) {
-  const payload = {
-    model,
-    messages: [{ role: 'user', content: prompt }],
-    max_tokens: maxTokens,
-    temperature: 0.4
+  const buildPayload = (useJsonFormat) => {
+    const p = {
+      model,
+      messages: [{ role: 'user', content: prompt }],
+      max_tokens: maxTokens,
+      temperature: 0.4
+    };
+    if (useJsonFormat) {
+      p.response_format = { type: 'json_object' };
+    }
+    return p;
   };
-  if (json) {
-    payload.response_format = { type: 'json_object' };
+
+  let resp;
+  try {
+    resp = await axios.post(endpoint, buildPayload(json), {
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json'
+      },
+      timeout: 120000
+    });
+  } catch (err) {
+    if (json && err.response?.status === 400) {
+      resp = await axios.post(endpoint, buildPayload(false), {
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json'
+        },
+        timeout: 120000
+      });
+    } else {
+      throw err;
+    }
   }
-  const resp = await axios.post(endpoint, payload, {
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      'Content-Type': 'application/json'
-    },
-    timeout: 90000
-  });
   const content = resp.data?.choices?.[0]?.message?.content;
   if (!content) {
     throw new Error(`${provider} returned empty content`);
@@ -338,6 +357,7 @@ MANDATORY EDITORIAL & 18-RULE SEO PROTOCOL (Zero Tolerance for Policy Violations
 Source News Title: ${title}
 Source URL: ${effectiveSourceUrl}
 Source Details: ${content}
+${options.retryFeedback ? `\nCRITICAL FIX REQUIRED FROM PREVIOUS DRAFT:\n${options.retryFeedback}\n` : ''}
 
 Respond strictly in valid JSON format with double-quoted keys:
 {
@@ -452,7 +472,11 @@ async function generateAiImagesToCloudinary(blogTitle, count = 3) {
       });
       if (url) uploaded.push(url);
     } catch (err) {
+      const status = err.response?.status;
       console.warn(`[AutoBlog] HF->Cloudinary image ${i + 1} skipped:`, err.message);
+      if (status === 401 || status === 402 || status === 403 || status === 410) {
+        break;
+      }
     }
   }
   return uploaded;
@@ -1028,9 +1052,17 @@ async function executeSlotPipeline(slot, triggerSource = 'scheduled', { publishI
       imageUrl
     });
 
-    if (!prepared.rejected && prepared.seoAudit.score < 98) {
-      console.warn(`[AutoBlog] SEO score ${prepared.seoAudit.score}/100 < 98, retrying generation once for 100/100 target...`);
-      const retryData = await generateBlogPost(candidateTitle, candidateContent, candidateSourceUrl, { contentMode: slot });
+    if (!prepared.rejected && (prepared.seoAudit.score < 98 || prepared.seoAudit.wordCount < 2550)) {
+      const failedChecks = (prepared.seoAudit.checks || [])
+        .filter(c => !c.passed)
+        .map(c => c.improvement || c.label || c.id)
+        .slice(0, 6);
+      const retryFeedback = `Previous draft scored ${prepared.seoAudit.score}/100 with ${prepared.seoAudit.wordCount} words. Target: 2,550–3,000 words and 100/100 SEO. Fix: ${failedChecks.join('; ') || 'expand depth to 2,550–3,000 words and ensure Gujarati/Hindi parity >= 65%.'}`;
+      console.warn(`[AutoBlog] SEO ${prepared.seoAudit.score}/100 (${prepared.seoAudit.wordCount} words) — retrying for 100/100 & 2550+ words...`);
+      const retryData = await generateBlogPost(candidateTitle, candidateContent, candidateSourceUrl, {
+        contentMode: slot,
+        retryFeedback
+      });
       if (retryData) {
         if (retryData.content_en) {
           retryData.content_en = injectInlineFigures(retryData.content_en, images, retryData.title_en || candidateTitle, retryData.title_en || candidateTitle);
