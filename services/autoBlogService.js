@@ -619,6 +619,14 @@ function prepareAndAuditAutoBlogPost(blogData, { sourceUrl, imageUrl = null } = 
     };
   }
 
+  const trimmedSourceUrl = String(sourceUrl).trim();
+  if (!content.includes(trimmedSourceUrl)) {
+    const sourceLinkHtml = `<p class="text-sm text-slate-600">Primary source reference: <a href="${trimmedSourceUrl}" target="_blank" rel="noopener noreferrer">Read original Dholera SIR report</a>.</p>`;
+    content = /<\/p>/i.test(content)
+      ? content.replace(/<\/p>/i, `</p>\n${sourceLinkHtml}`)
+      : `${sourceLinkHtml}\n${content}`;
+  }
+
   const policyAudit = validateGeneratedBlog(
     { title, content, seoTitle, seoDescription },
     { sourceUrl, contentMode: 'web' }
