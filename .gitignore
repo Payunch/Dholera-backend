@@ -26,6 +26,7 @@ myAgent.js
 .envx
 data/*.sqlite*
 data/sessions.sqlite
+sessions.sqlite
 scripts/indexing_report.json
 uploads/images/
 scripts/upload_*.js
