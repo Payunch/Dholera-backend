@@ -719,10 +719,10 @@ function getCurrentIstSlot(date = new Date()) {
 }
 
 /**
- * Returns the upcoming slot ID when within `leadMinutes` (default 20m) before
- * its scheduled publish minute (e.g. 11:40–11:59 IST -> 'app_12').
+ * Returns the upcoming slot ID when within `leadMinutes` (default 30m) before
+ * its scheduled publish minute (e.g. 11:30–11:59 IST -> 'app_12').
  */
-function getUpcomingPrepareSlot(leadMinutes = 20, date = new Date()) {
+function getUpcomingPrepareSlot(leadMinutes = 30, date = new Date()) {
   const totalMinutes = getIstTotalMinutes(date);
   const matched = DAILY_SLOTS.find(
     s => totalMinutes >= (s.startMin - leadMinutes) && totalMinutes < s.startMin
@@ -1238,7 +1238,7 @@ async function executeSlotPipeline(slot, triggerSource = 'scheduled', { publishI
  * Pre-generates a blog post (with 3 images + 18-rule SEO audit) 20 minutes before
  * its scheduled publish slot so it is ready to display instantaneously at `:00`.
  */
-async function prepareUpcomingSlot({ trigger = 'scheduled_prepare', forceSlot = null, leadMinutes = 20 } = {}) {
+async function prepareUpcomingSlot({ trigger = 'scheduled_prepare', forceSlot = null, leadMinutes = 30 } = {}) {
   if (isAutoBlogSlotRunning) {
     console.log('[AutoBlog] Another slot task is already in progress, skipping prepare.');
     return { status: 'in_progress' };
