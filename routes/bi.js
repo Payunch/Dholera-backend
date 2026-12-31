@@ -87,4 +87,29 @@ router.get('/server-health', verifyToken, async (req, res) => {
   }
 });
 
+// GET recent Jarvis operational messages, reports, and alerts (Admin-only, zero customer PII)
+router.get('/jarvis-messages', verifyToken, async (req, res) => {
+  const limit = Math.max(1, Math.min(parseInt(req.query.limit, 10) || 40, 100));
+  const baseMsgUrl = (process.env.JARVIS_OCI_MESSAGES_URL || 'http://127.0.0.1:8000/api/watchdog/messages').trim();
+  const jarvisUrl = `${baseMsgUrl}?limit=${limit}`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3000);
+  try {
+    const resp = await fetch(jarvisUrl, { signal: controller.signal });
+    if (!resp.ok) {
+      return res.status(502).json({ status: 'unavailable', error: `Jarvis HTTP ${resp.status}`, messages: [] });
+    }
+    const data = await resp.json();
+    return res.json({
+      status: 'ok',
+      count: data.count || (Array.isArray(data.messages) ? data.messages.length : 0),
+      messages: Array.isArray(data.messages) ? data.messages : [],
+    });
+  } catch (err) {
+    return res.status(503).json({ status: 'unavailable', error: err.message, messages: [] });
+  } finally {
+    clearTimeout(timer);
+  }
+});
+
 module.exports = router;
