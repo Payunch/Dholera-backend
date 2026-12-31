@@ -336,6 +336,26 @@ const CURATED_TOPICS = [
     title: "Dholera Smart Riverfront Canal & TP1 Waterfront Boulevard Landscaping",
     content: "The 15-kilometer central canal and storm water balancing reservoirs in TP1 transform into a world-class waterfront promenade featuring cycling tracks, gardens, and civic plazas.",
     sourceUrl: "https://www.dholeraplatform.com/investment-guide"
+  },
+  {
+    title: "Dholera TP1 NA Plots Rates 2026: Ambli, Kadipur & Bhadiyad Price Guide",
+    content: "Comprehensive buyer breakdown of Dholera TP1 Collector NA residential plot rates across Ambli, Kadipur, and Bhadiyad, comparing road widths, Final Plot demarcation, and resale readiness.",
+    sourceUrl: "https://www.dholeraplatform.com/tp-maps"
+  },
+  {
+    title: "Dholera Plot Registry Legal Check: AnyROR 7/12, 8A & 30-Year Title Guide",
+    content: "Step-by-step legal verification guide for Dholera land buyers covering live AnyROR e-Dhara 7/12 extracts, 8A records, Collector NA orders, and non-encumbrance title checks before token payment.",
+    sourceUrl: "https://www.dholeraplatform.com/investment-guide"
+  },
+  {
+    title: "Dholera Smart City Form F Allotment: OP to FP Verification for Plot Buyers",
+    content: "How Town Planning Form F redistribution statements confirm Original Plot to Final Plot mapping, statutory TP deductions, and DSIRDA zoning before purchasing residential or commercial land.",
+    sourceUrl: "https://www.dholeraplatform.com/tp-maps"
+  },
+  {
+    title: "Ahmedabad Dholera Expressway Commercial Plots: TP2 & Retail Node Rates",
+    content: "Evaluating commercial and mixed-use plots along the 109-km Ahmedabad-Dholera Expressway and TP2 Activation corridor for retail showrooms, corporate offices, and logistics support.",
+    sourceUrl: "https://www.dholeraplatform.com/navagam_project"
   }
 ];
 
@@ -573,15 +593,35 @@ async function selectImagesForBlog(blogTitle, count = 3) {
           prefix: 'dholera/images',
           max_results: 100
         });
+        const titleLower = String(blogTitle || '').toLowerCase();
+        const festivalTerms = ['diwali', 'bestu-varsh', 'chopda-pujan', 'holi', 'navratri', 'labh-pacham'];
+        const titleKeywords = titleLower
+          .split(/[^a-z0-9]+/)
+          .filter(w => w.length >= 4 && !['dholera', '2026', '2027', 'smart', 'city', 'india', 'gujarat', 'guide'].includes(w));
+
+        const isAllowedImage = (url) => {
+          const low = url.toLowerCase();
+          if (/backend-connect-test/i.test(low)) return false;
+          return !festivalTerms.some(term => low.includes(term) && !titleLower.includes(term.replace('-', ' ')));
+        };
+
+        const topicScore = (url) => {
+          const low = url.toLowerCase();
+          return titleKeywords.reduce((acc, kw) => acc + (low.includes(kw) ? 1 : 0), 0);
+        };
+
         const allCloud = (res?.resources || [])
           .map(r => r.secure_url)
-          .filter(url => url && !/backend-connect-test/i.test(url));
+          .filter(url => url && isAllowedImage(url));
         const unusedCloud = allCloud.filter(
           url => !recentlyUsedUrls.has(url) && !recentlyUsedBasenames.has(path.basename(url))
         );
         const pool = unusedCloud.length >= count ? unusedCloud : allCloud;
-        const shuffled = [...pool].sort(() => 0.5 - Math.random());
-        for (const url of shuffled) {
+        const ranked = [...pool]
+          .map(url => ({ url, score: topicScore(url), rand: Math.random() }))
+          .sort((a, b) => (b.score - a.score) || (a.rand - b.rand))
+          .map(item => item.url);
+        for (const url of ranked) {
           if (chosen.length >= count) break;
           if (!chosen.includes(url)) chosen.push(url);
         }
@@ -924,7 +964,8 @@ function prepareAndAuditAutoBlogPost(blogData, { sourceUrl, imageUrl = null } = 
       tags,
       seoTitle,
       seoDescription,
-      seoKeywords: focusKeyword
+      seoKeywords: focusKeyword,
+      focusKeyword
     }
   };
 }
