@@ -59,4 +59,23 @@ router.get('/overview', verifyToken, async (req, res) => {
   }
 });
 
+// GET live OCI server health from local Jarvis agent (Admin-only, zero customer PII)
+router.get('/server-health', verifyToken, async (req, res) => {
+  const jarvisUrl = (process.env.JARVIS_OCI_HEALTH_URL || 'http://127.0.0.1:8000/api/watchdog/status').trim();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3000);
+  try {
+    const resp = await fetch(jarvisUrl, { signal: controller.signal });
+    if (!resp.ok) {
+      return res.status(502).json({ status: 'unavailable', error: `Jarvis HTTP ${resp.status}` });
+    }
+    const data = await resp.json();
+    return res.json({ status: 'ok', server: data });
+  } catch (err) {
+    return res.status(503).json({ status: 'unavailable', error: err.message });
+  } finally {
+    clearTimeout(timer);
+  }
+});
+
 module.exports = router;
