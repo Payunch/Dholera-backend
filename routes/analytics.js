@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const rateLimit = require('express-rate-limit');
 const { z } = require('zod');
-const { Lead, Update, PdfDocument, ExperimentEvent, sequelize } = require('../models');
+const { Lead, Update, PdfDocument, ExperimentEvent, WhatsAppClick, sequelize } = require('../models');
 const { verifyToken } = require('./auth');
 const { Op } = require('sequelize');
 const ExcelJS = require('exceljs');
@@ -45,6 +45,110 @@ const EXPERIMENT_REGISTRY = [
     goal: 'Verified Landing Lead Submission',
   },
 ];
+
+// POST track a WhatsApp button click (Public, non-blocking)
+const whatsappClickSchema = z.object({
+  source: z.string().trim().max(100).optional().default('website'),
+  page_path: z.string().trim().max(180).optional().default('/'),
+  label: z.string().trim().max(140).optional().default('WhatsApp'),
+  href: z.string().trim().max(300).optional().default(''),
+});
+
+function getIstDateKey(date = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(date);
+}
+
+router.post('/whatsapp-click', abEventLimiter, async (req, res) => {
+  try {
+    const parsed = whatsappClickSchema.safeParse(req.body || {});
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Invalid WhatsApp click payload.' });
+    }
+    const { source, page_path, label, href } = parsed.data;
+    const click_date = getIstDateKey();
+
+    await WhatsAppClick.create({
+      click_date,
+      source: cleanText(source, 100) || 'website',
+      page_path: cleanPathFragment(page_path, 180) || '/',
+      label: cleanText(label, 140) || 'WhatsApp',
+      href: cleanText(href, 300) || '',
+    });
+
+    return res.status(201).json({ success: true, click_date });
+  } catch (err) {
+    console.error('[Analytics WhatsApp Click] Error:', err);
+    return res.status(500).json({ error: 'Failed to record WhatsApp click.' });
+  }
+});
+
+// GET date-wise WhatsApp button click summary (Admin)
+router.get('/whatsapp-clicks/daily', verifyToken, async (req, res) => {
+  try {
+    const days = Math.min(Math.max(parseInt(req.query.days || '30', 10) || 30, 1), 365);
+    const cutoff = new Date();
+    cutoff.setDate(cutoff.getDate() - days);
+
+    const rows = await WhatsAppClick.findAll({
+      where: { createdAt: { [Op.gte]: cutoff } },
+      order: [['click_date', 'DESC'], ['createdAt', 'DESC']],
+      raw: true,
+    });
+
+    const dailyMap = new Map();
+    for (const row of rows) {
+      const dateKey = row.click_date || getIstDateKey(new Date(row.createdAt));
+      if (!dailyMap.has(dateKey)) {
+        dailyMap.set(dateKey, {
+          date: dateKey,
+          clicks: 0,
+          sourceCounts: {},
+          pageCounts: {},
+        });
+      }
+      const bucket = dailyMap.get(dateKey);
+      bucket.clicks += 1;
+      const src = row.source || 'website';
+      const pg = row.page_path || '/';
+      bucket.sourceCounts[src] = (bucket.sourceCounts[src] || 0) + 1;
+      bucket.pageCounts[pg] = (bucket.pageCounts[pg] || 0) + 1;
+    }
+
+    const daily = Array.from(dailyMap.values())
+      .sort((a, b) => b.date.localeCompare(a.date))
+      .map((d) => {
+        const topSource = Object.entries(d.sourceCounts).sort((a, b) => b[1] - a[1])[0]?.[0] || 'website';
+        const topPage = Object.entries(d.pageCounts).sort((a, b) => b[1] - a[1])[0]?.[0] || '/';
+        return {
+          date: d.date,
+          clicks: d.clicks,
+          topSource,
+          topPage,
+          sources: d.sourceCounts,
+        };
+      });
+
+    const todayKey = getIstDateKey();
+    const todayClicks = daily.find((d) => d.date === todayKey)?.clicks || 0;
+    const totalClicks = rows.length;
+
+    return res.json({
+      success: true,
+      days,
+      todayClicks,
+      totalClicks,
+      daily,
+    });
+  } catch (err) {
+    console.error('[Analytics WhatsApp Daily] Error:', err);
+    return res.status(500).json({ error: 'Failed to load WhatsApp daily clicks.' });
+  }
+});
 
 // POST A/B experiment exposure or conversion event (Public, deduplicated)
 router.post('/ab-event', abEventLimiter, async (req, res) => {

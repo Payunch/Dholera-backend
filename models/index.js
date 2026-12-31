@@ -21,6 +21,7 @@ const ExperimentEvent = require('./ExperimentEvent');
 const EmailUnsubscribe = require('./EmailUnsubscribe');
 const EmailCampaign = require('./EmailCampaign');
 const EmailSendLog = require('./EmailSendLog');
+const WhatsAppClick = require('./WhatsAppClick');
 
 // Define Relationships
 Lead.hasMany(PdfView, { foreignKey: 'lead_id' });
@@ -85,4 +86,5 @@ module.exports = {
   ,EmailUnsubscribe
   ,EmailCampaign
   ,EmailSendLog
+  ,WhatsAppClick
 };
