@@ -13,6 +13,13 @@ router.get('/overview', verifyToken, async (req, res) => {
     // 1. Lead Stats
     const totalLeads = await Lead.count();
     const newLeads30d = await Lead.count({ where: { createdAt: { [Op.gte]: thirtyDaysAgo } } });
+    const returningVisitorsCount = await Lead.count({ where: { returning_visitor: true } });
+    const returningVisitors = await Lead.findAll({
+      where: { returning_visitor: true },
+      attributes: ['id', 'name', 'phone', 'visit_count', 'score', 'timeSpent', 'updatedAt'],
+      order: [['updatedAt', 'DESC']],
+      limit: 15,
+    });
 
     // 2. Revenue Stats (from the new Paywall)
     const totalRevenuePaise = await PdfPurchase.sum('amount', { where: { status: 'completed' } }) || 0;
@@ -42,10 +49,12 @@ router.get('/overview', verifyToken, async (req, res) => {
       summary: {
         totalLeads,
         newLeads30d,
+        returningVisitorsCount,
         totalRevenueINR,
         purchases30d,
         totalPdfViews
       },
+      returningVisitors,
       topPdfs: topPdfs.map(p => ({
         id: p.pdf_id,
         title: p.PdfDocument?.title || 'Unknown',
