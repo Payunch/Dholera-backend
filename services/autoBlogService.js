@@ -686,6 +686,18 @@ const DAILY_SLOTS = [
   { id: 'web_18', startMin: 1080, endMin: 1200, channel: 'web', label: '6 PM Web SEO' }
 ];
 
+const APP_FIRST_BANNER_HTML =
+  '<div class="bg-orange-50 border border-orange-200 rounded-xl p-4 my-5"><p class="text-sm font-semibold text-orange-900 mb-1">📲 Get Dholera News 30 Mins Early Inside the App</p><p class="text-sm text-orange-800 mb-0">Read all 7 daily Dholera briefings, TP scheme alerts, and verified NA plot updates before they publish on the website (Android, iOS &amp; Windows). <a href="/download" class="font-bold underline">Get the Dholera App</a>.</p></div>';
+
+function prependAppFirstBanner(target) {
+  if (!target) return;
+  if (target.content_en && !String(target.content_en).includes('/download')) {
+    target.content_en = APP_FIRST_BANNER_HTML + target.content_en;
+  } else if (target.content && !String(target.content).includes('/download')) {
+    target.content = APP_FIRST_BANNER_HTML + target.content;
+  }
+}
+
 function getIstDateString(date = new Date()) {
   return new Intl.DateTimeFormat('en-CA', {
     timeZone: AUTO_BLOG_TIMEZONE,
@@ -1106,11 +1118,7 @@ async function executeSlotPipeline(slot, triggerSource = 'scheduled', { publishI
     }
 
     const isAppSpotlight = String(slot).startsWith('app_');
-    if (isAppSpotlight) {
-      const appBanner = `<div class="bg-orange-50 border border-orange-200 rounded-xl p-4 my-5"><p class="text-sm font-semibold text-orange-900 mb-1">📲 Dholera App Spotlight — Instant Plot &amp; Infrastructure Alerts</p><p class="text-sm text-orange-800 mb-0">Get real-time TP scheme updates, NA plot rate alerts, and verified site-visit booking directly on your phone. <a href="/downloads/dholera.apk" class="font-bold underline">Download the Dholera App</a>.</p></div>`;
-      if (blogData.content_en) blogData.content_en = appBanner + blogData.content_en;
-      else if (blogData.content) blogData.content = appBanner + blogData.content;
-    }
+    prependAppFirstBanner(blogData);
 
     // Step 5: Safety, Policy & 18-Rule SEO Gates (always public/indexable for SEO)
     let prepared = prepareAndAuditAutoBlogPost(blogData, {
@@ -1135,11 +1143,7 @@ async function executeSlotPipeline(slot, triggerSource = 'scheduled', { publishI
         } else if (retryData.content) {
           retryData.content = injectInlineFigures(retryData.content, images, retryData.title || candidateTitle, retryData.title || candidateTitle);
         }
-        if (isAppSpotlight) {
-          const appBanner = `<div class="bg-orange-50 border border-orange-200 rounded-xl p-4 my-5"><p class="text-sm font-semibold text-orange-900 mb-1">📲 Dholera App Spotlight — Instant Plot &amp; Infrastructure Alerts</p><p class="text-sm text-orange-800 mb-0">Get real-time TP scheme updates, NA plot rate alerts, and verified site-visit booking directly on your phone. <a href="/downloads/dholera.apk" class="font-bold underline">Download the Dholera App</a>.</p></div>`;
-          if (retryData.content_en) retryData.content_en = appBanner + retryData.content_en;
-          else if (retryData.content) retryData.content = appBanner + retryData.content;
-        }
+        prependAppFirstBanner(retryData);
         const retryPrepared = prepareAndAuditAutoBlogPost(retryData, { sourceUrl: candidateSourceUrl, imageUrl });
         if (!retryPrepared.rejected && (prepared.rejected || retryPrepared.seoAudit.score > prepared.seoAudit.score || retryPrepared.seoAudit.wordCount > prepared.seoAudit.wordCount)) {
           prepared = retryPrepared;
@@ -1168,11 +1172,7 @@ async function executeSlotPipeline(slot, triggerSource = 'scheduled', { publishI
         } else if (agyData.content) {
           agyData.content = injectInlineFigures(agyData.content, images, agyData.title || candidateTitle, agyData.title || candidateTitle);
         }
-        if (isAppSpotlight) {
-          const appBanner = `<div class="bg-orange-50 border border-orange-200 rounded-xl p-4 my-5"><p class="text-sm font-semibold text-orange-900 mb-1">📲 Dholera App Spotlight — Instant Plot &amp; Infrastructure Alerts</p><p class="text-sm text-orange-800 mb-0">Get real-time TP scheme updates, NA plot rate alerts, and verified site-visit booking directly on your phone. <a href="/downloads/dholera.apk" class="font-bold underline">Download the Dholera App</a>.</p></div>`;
-          if (agyData.content_en) agyData.content_en = appBanner + agyData.content_en;
-          else if (agyData.content) agyData.content = appBanner + agyData.content;
-        }
+        prependAppFirstBanner(agyData);
         const agyPrepared = prepareAndAuditAutoBlogPost(agyData, { sourceUrl: candidateSourceUrl, imageUrl });
         if (!agyPrepared.rejected && (prepared.rejected || agyPrepared.seoAudit.score >= prepared.seoAudit.score)) {
           prepared = agyPrepared;
@@ -1192,17 +1192,18 @@ async function executeSlotPipeline(slot, triggerSource = 'scheduled', { publishI
     }
 
     if (!publishImmediately) {
-      postPayload.published = false;
+      postPayload.published = true;
       postPayload.isApproved = true;
+      postPayload.isExclusive = true; // App-first early access during :30–:59 window
       postPayload.publishedAt = getScheduledSlotDate(slot);
     }
 
-    // Step 6: Save Blog Post (either scheduled draft for :00 release, or live immediately)
+    // Step 6: Save Blog Post (App-first early access at :30, or live on Web + App immediately)
     const newUpdate = await Update.create(postPayload);
 
     if (!publishImmediately) {
       console.log(
-        `[AutoBlog] ✓ PREPARED (20m early): ID ${newUpdate.id} (${slot.toUpperCase()} Edition) - "${postPayload.title}" | SEO: ${seoAudit.score}/100 (${seoAudit.wordCount} words) | Images: ${images.length} | Scheduled: ${postPayload.publishedAt.toISOString()}`
+        `[AutoBlog] ✓ PREPARED (30m early • App-First): ID ${newUpdate.id} (${slot.toUpperCase()} Edition) - "${postPayload.title}" | SEO: ${seoAudit.score}/100 (${seoAudit.wordCount} words) | Images: ${images.length} | Web release: ${postPayload.publishedAt.toISOString()}`
       );
       await finishRun(
         'prepared',
