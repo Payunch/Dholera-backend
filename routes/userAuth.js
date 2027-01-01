@@ -9,8 +9,14 @@ const avatarUpload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 2 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
-    const allowed = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
-    if (allowed.includes(String(file.mimetype || '').toLowerCase())) {
+    const mime = String(file.mimetype || '').toLowerCase();
+    const name = String(file.originalname || '').toLowerCase();
+    const allowedMimes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+    const allowedExts = ['.jpg', '.jpeg', '.png', '.webp'];
+    if (
+      allowedMimes.includes(mime) ||
+      (mime === 'application/octet-stream' && allowedExts.some((ext) => name.endsWith(ext)))
+    ) {
       return cb(null, true);
     }
     return cb(new Error('Only JPG, PNG, and WebP images are supported.'));

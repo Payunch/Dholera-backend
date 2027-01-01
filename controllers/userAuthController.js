@@ -643,7 +643,27 @@ exports.uploadAvatar = async (req, res) => {
       'image/png': 'png',
       'image/webp': 'webp',
     };
-    const ext = mimeToExt[String(req.file.mimetype || '').toLowerCase()];
+    let ext = mimeToExt[String(req.file.mimetype || '').toLowerCase()];
+    if (!ext) {
+      const buf = req.file.buffer;
+      if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+        ext = 'jpg';
+      } else if (
+        buf.length >= 8 &&
+        buf[0] === 0x89 &&
+        buf[1] === 0x50 &&
+        buf[2] === 0x4e &&
+        buf[3] === 0x47
+      ) {
+        ext = 'png';
+      } else if (
+        buf.length >= 12 &&
+        buf.slice(0, 4).toString('ascii') === 'RIFF' &&
+        buf.slice(8, 12).toString('ascii') === 'WEBP'
+      ) {
+        ext = 'webp';
+      }
+    }
     if (!ext) {
       return res.status(400).json({ error: 'Only JPG, PNG, and WebP images are supported.' });
     }
