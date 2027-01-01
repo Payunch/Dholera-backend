@@ -1,8 +1,21 @@
 const express = require('express');
 const rateLimit = require('express-rate-limit');
+const multer = require('multer');
 const controller = require('../controllers/userAuthController');
 const { requestBody, signupSchema, loginSchema, forgotPasswordSchema, resetPasswordSchema } = require('../utils/requestValidation');
 const router = express.Router();
+
+const avatarUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 2 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    const allowed = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+    if (allowed.includes(String(file.mimetype || '').toLowerCase())) {
+      return cb(null, true);
+    }
+    return cb(new Error('Only JPG, PNG, and WebP images are supported.'));
+  },
+});
 
 const limitConfig = (prefix, fallbackWindowMs, fallbackMax) => ({
   windowMs: Number.parseInt(process.env[`${prefix}_WINDOW_MS`] || `${fallbackWindowMs}`, 10),
@@ -41,6 +54,14 @@ router.get('/me', controller.requireUser, controller.me);
 router.get('/export-data', controller.requireUser, controller.exportMyData);
 router.patch('/profile', controller.requireUser, controller.updateProfile);
 router.put('/profile', controller.requireUser, controller.updateProfile);
+router.post('/avatar', controller.requireUser, (req, res, next) => {
+  avatarUpload.single('avatar')(req, res, (err) => {
+    if (err) {
+      return res.status(400).json({ error: err.message || 'Invalid image upload.' });
+    }
+    return next();
+  });
+}, controller.uploadAvatar);
 router.get('/onboarding', controller.requireUser, controller.getOnboarding);
 router.put('/onboarding', controller.requireUser, controller.updateOnboarding);
 router.post('/fcm-token', controller.requireUser, controller.updateFcmToken);

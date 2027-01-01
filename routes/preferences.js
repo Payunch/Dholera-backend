@@ -1,4 +1,5 @@
 const express = require('express');
+const rateLimit = require('express-rate-limit');
 const jwt = require('jsonwebtoken');
 const { z } = require('zod');
 const router = express.Router();
@@ -7,6 +8,15 @@ const { Lead, AppUser, Translation } = require('../models');
 const { cleanText } = require('../utils/sanitize');
 const { verifyAccessToken } = require('../services/adminSecurity');
 const { syncUserToLead } = require('../services/userLeadSyncService');
+const { subscribeTokenToTopic } = require('../services/notificationService');
+
+const webPushSubscribeLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many push subscription requests. Please try again later.' },
+});
 
 // GET all translations for a specific language
 router.get('/translations/:lang', async (req, res) => {
@@ -215,6 +225,9 @@ router.post('/fcm-token', async (req, res) => {
       await identity.lead.update({ fcm_token: fcmToken });
     }
 
+    // Subscribe token to 'investors' topic server-side (supports both Android/iOS and Chrome Web Push)
+    await subscribeTokenToTopic(fcmToken, 'investors');
+
     return res.json({
       success: true,
       role: identity.type,
@@ -223,6 +236,34 @@ router.post('/fcm-token', async (req, res) => {
   } catch (err) {
     console.error('[preferences.fcmToken]', err);
     res.status(500).json({ error: 'Unable to complete this action right now.' });
+  }
+});
+
+// POST subscribe a Chrome/Web Push FCM token (works for both anonymous visitors and logged-in users)
+router.post('/web-push/subscribe', webPushSubscribeLimiter, async (req, res) => {
+  try {
+    const fcmToken = cleanText(req.body?.fcmToken || req.body?.fcm_token, 4096);
+    if (!fcmToken || fcmToken.length < 20) {
+      return res.status(400).json({ error: 'Valid FCM Token required' });
+    }
+
+    const identity = await resolveCallerIdentity(req);
+    if (identity.appUser) {
+      await identity.appUser.update({ fcm_token: fcmToken });
+    }
+    if (identity.lead) {
+      await identity.lead.update({ fcm_token: fcmToken });
+    }
+
+    const sub = await subscribeTokenToTopic(fcmToken, 'investors');
+    return res.json({
+      success: true,
+      topicSubscribed: Boolean(sub.success),
+      linkedUser: Boolean(identity.appUser),
+    });
+  } catch (err) {
+    console.error('[preferences.webPushSubscribe]', err);
+    res.status(500).json({ error: 'Unable to register web push subscription.' });
   }
 });
 

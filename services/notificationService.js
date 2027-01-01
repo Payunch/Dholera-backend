@@ -57,6 +57,23 @@ function formatValidImageUrl(url) {
   return null;
 }
 
+function buildWebPushPayload(title, body, data = {}, formattedImageUrl = null) {
+  const link =
+    (typeof data.url === 'string' && data.url.startsWith('http') ? data.url : null) ||
+    (data.slug ? `https://www.dholeraplatform.com/blogs/${data.slug}` : 'https://www.dholeraplatform.com/blogs');
+
+  return {
+    notification: {
+      title,
+      body,
+      icon: 'https://www.dholeraplatform.com/logo.png',
+      badge: 'https://www.dholeraplatform.com/logo.png',
+      ...(formattedImageUrl ? { image: formattedImageUrl } : {}),
+    },
+    fcmOptions: { link },
+  };
+}
+
 /**
  * Sends a push notification to a specific FCM token.
  */
@@ -86,6 +103,7 @@ async function sendDirectNotification(token, title, body, data = {}) {
         ...(formattedImageUrl ? { imageUrl: formattedImageUrl } : {})
       }
     },
+    webpush: buildWebPushPayload(title, body, data, formattedImageUrl),
     data: { 
       ...data,
       click_action: 'FLUTTER_NOTIFICATION_CLICK' 
@@ -136,6 +154,7 @@ async function sendTopicNotification(topic, title, body, data = {}) {
         ...(formattedImageUrl ? { imageUrl: formattedImageUrl } : {})
       }
     },
+    webpush: buildWebPushPayload(title, body, data, formattedImageUrl),
     data: { 
       ...data,
       click_action: 'FLUTTER_NOTIFICATION_CLICK' 
@@ -171,9 +190,30 @@ async function sendInvestorNotification(title, body, data = {}) {
   return sendTopicNotification('investors', title, body, data);
 }
 
+/**
+ * Subscribes a device/web FCM token to a topic (required for Web Push tokens,
+ * since browser SDKs cannot call subscribeToTopic directly).
+ */
+async function subscribeTokenToTopic(token, topic = 'investors') {
+  if (!serviceAccount) {
+    return { success: false, reason: 'firebase_not_configured' };
+  }
+  if (!token || !topic) {
+    return { success: false, reason: 'missing_token_or_topic' };
+  }
+  try {
+    const response = await admin.messaging().subscribeToTopic([token], topic);
+    return { success: true, response };
+  } catch (error) {
+    console.warn(`[Notification] Topic subscribe '${topic}' failed:`, error?.message || error);
+    return { success: false, reason: error?.code || 'subscribe_failed' };
+  }
+}
+
 module.exports = { 
   sendDirectNotification, 
   sendTopicNotification, 
   sendAdminNotification,
-  sendInvestorNotification
+  sendInvestorNotification,
+  subscribeTokenToTopic
 };

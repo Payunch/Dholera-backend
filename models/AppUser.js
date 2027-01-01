@@ -20,6 +20,7 @@ const AppUser = sequelize.define('AppUser', {
   consent_updated_at: { type: DataTypes.DATE, allowNull: true },
   preferred_language: { type: DataTypes.STRING(10), allowNull: false, defaultValue: 'en' },
   preferred_theme: { type: DataTypes.STRING(20), allowNull: false, defaultValue: 'light' },
+  avatar_url: { type: DataTypes.TEXT, allowNull: true },
   fcm_token: { type: DataTypes.TEXT, allowNull: true },
   investor_preferences: { type: DataTypes.TEXT, allowNull: true },
   onboarding_step: { type: DataTypes.STRING(40), allowNull: true, defaultValue: 'account_created' },

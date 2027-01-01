@@ -1,5 +1,7 @@
 const bcrypt = require('bcrypt');
 const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
 const jwt = require('jsonwebtoken');
 const { sequelize, AppUser, PasswordResetOtp, Lead } = require('../models');
 const { sendOtpEmail } = require('../services/sendOtpEmail');
@@ -12,6 +14,8 @@ const {
 } = require('../services/userLeadSyncService');
 const LeadIntelligenceService = require('../services/leadIntelligence');
 const { maybeSendWelcomeMessage } = require('../services/leadNotifications');
+const { subscribeTokenToTopic } = require('../services/notificationService');
+const { cloudinary, hasCloudinaryConfig } = require('../services/cloudinary');
 
 const JWT_SECRET = process.env.JWT_SECRET;
 const TOKEN_TTL = '30d';
@@ -28,6 +32,7 @@ const userPayload = (user, lead = null) => ({
   name: user.name,
   phone: user.phone,
   email: user.email,
+  avatar_url: user.avatar_url || null,
   data_improvement_consent: user.data_improvement_consent !== false,
   consent_updated_at: user.consent_updated_at || null,
   preferred_language: user.preferred_language || 'en',
@@ -402,6 +407,7 @@ exports.updateFcmToken = async (req, res) => {
     if (lead) {
       await lead.update({ fcm_token: fcmToken });
     }
+    await subscribeTokenToTopic(fcmToken, 'investors');
 
     return res.json({ success: true, leadSynced: Boolean(lead) });
   } catch (err) {
@@ -563,9 +569,26 @@ exports.updateProfile = async (req, res) => {
     const user = req.appUser;
     const rawName = req.body?.name;
     const rawEmail = req.body?.email;
+    const rawAvatar = req.body?.avatar_url;
 
     const nextName = rawName !== undefined ? cleanText(rawName, 120) : user.name;
     const nextEmail = rawEmail !== undefined ? cleanEmail(rawEmail) : user.email;
+    let nextAvatarUrl = user.avatar_url || null;
+
+    if (rawAvatar !== undefined) {
+      if (rawAvatar === null || rawAvatar === '') {
+        nextAvatarUrl = null;
+      } else {
+        const candidate = String(rawAvatar).trim();
+        if (
+          candidate.length > 1024 ||
+          (!candidate.startsWith('https://') && !candidate.startsWith('/uploads/avatars/'))
+        ) {
+          return res.status(400).json({ error: 'Invalid avatar URL.' });
+        }
+        nextAvatarUrl = candidate;
+      }
+    }
 
     if (!nextName || nextName.length < 2) {
       return res.status(400).json({ error: 'Please enter a valid full name (at least 2 characters).' });
@@ -581,7 +604,7 @@ exports.updateProfile = async (req, res) => {
       }
     }
 
-    await user.update({ name: nextName, email: nextEmail });
+    await user.update({ name: nextName, email: nextEmail, avatar_url: nextAvatarUrl });
 
     let syncedLead = null;
     try {
@@ -597,11 +620,75 @@ exports.updateProfile = async (req, res) => {
         name: user.name,
         phone: user.phone,
         email: user.email,
+        avatar_url: user.avatar_url || null,
       },
       lead_id: syncedLead?.id || null,
     });
   } catch (err) {
     console.error('[userAuth.updateProfile]', err);
     return res.status(500).json({ error: 'Unable to update profile right now.' });
+  }
+};
+
+exports.uploadAvatar = async (req, res) => {
+  try {
+    const user = req.appUser;
+    if (!req.file || !req.file.buffer) {
+      return res.status(400).json({ error: 'Please choose an image file (JPG, PNG, or WebP).' });
+    }
+
+    const mimeToExt = {
+      'image/jpeg': 'jpg',
+      'image/jpg': 'jpg',
+      'image/png': 'png',
+      'image/webp': 'webp',
+    };
+    const ext = mimeToExt[String(req.file.mimetype || '').toLowerCase()];
+    if (!ext) {
+      return res.status(400).json({ error: 'Only JPG, PNG, and WebP images are supported.' });
+    }
+
+    let avatarUrl = null;
+    if (hasCloudinaryConfig()) {
+      try {
+        avatarUrl = await new Promise((resolve, reject) => {
+          const stream = cloudinary.uploader.upload_stream(
+            {
+              folder: process.env.CLOUDINARY_AVATAR_FOLDER || 'dholera/avatars',
+              public_id: `user_${user.id}_${Date.now()}`,
+              resource_type: 'image',
+              overwrite: true,
+              transformation: [{ width: 512, height: 512, crop: 'fill', gravity: 'face' }],
+            },
+            (err, result) => {
+              if (err) return reject(err);
+              return resolve(result?.secure_url || null);
+            }
+          );
+          stream.end(req.file.buffer);
+        });
+      } catch (cloudErr) {
+        console.warn('[userAuth.uploadAvatar] Cloudinary fallback to local disk:', cloudErr.message);
+      }
+    }
+
+    if (!avatarUrl) {
+      const avatarsDir = path.join(__dirname, '..', 'uploads', 'avatars');
+      fs.mkdirSync(avatarsDir, { recursive: true });
+      const fileName = `user_${user.id}_${Date.now()}.${ext}`;
+      fs.writeFileSync(path.join(avatarsDir, fileName), req.file.buffer);
+      avatarUrl = `/uploads/avatars/${fileName}`;
+    }
+
+    await safeUpdateUser(user, { avatar_url: avatarUrl });
+
+    return res.json({
+      success: true,
+      avatar_url: avatarUrl,
+      user: userPayload(user),
+    });
+  } catch (err) {
+    console.error('[userAuth.uploadAvatar]', err);
+    return res.status(500).json({ error: 'Unable to upload profile picture right now.' });
   }
 };

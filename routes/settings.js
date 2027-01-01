@@ -30,8 +30,8 @@ router.get('/app-info', async (req, res) => {
 
     const userConfig = {
       apkUrl: process.env.APP_APK_URL || 'https://api.dholeraplatform.com/downloads/dholera.apk',
-      requiredBuildNumber: parseInteger(process.env.APP_REQUIRED_BUILD_NUMBER, 8),
-      latestBuildNumber: parseInteger(process.env.APP_LATEST_BUILD_NUMBER, 8),
+      requiredBuildNumber: parseInteger(process.env.APP_REQUIRED_BUILD_NUMBER, 9),
+      latestBuildNumber: parseInteger(process.env.APP_LATEST_BUILD_NUMBER, 9),
       releaseNotes: process.env.APP_RELEASE_NOTES || '',
       updateTitle: process.env.APP_UPDATE_TITLE || 'Update Required',
       updateMessage: process.env.APP_UPDATE_MESSAGE || 'A newer APK is available. Please update to continue.',

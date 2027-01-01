@@ -671,6 +671,7 @@ async function ensureSchemaMigrations() {
     ['consent_updated_at', 'DATETIME'],
     ['preferred_language', "VARCHAR(10) DEFAULT 'en'"],
     ['preferred_theme', "VARCHAR(20) DEFAULT 'light'"],
+    ['avatar_url', 'TEXT'],
     ['fcm_token', 'TEXT'],
     ['investor_preferences', 'TEXT'],
     ['onboarding_step', "VARCHAR(40) DEFAULT 'account_created'"],

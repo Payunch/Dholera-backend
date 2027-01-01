@@ -216,6 +216,10 @@ async function publishNextExclusiveMorning() {
       {
         type: 'insight',
         id: String(nextPost.id),
+        slug: String(nextPost.slug || ''),
+        title: String(nextPost.title || ''),
+        imageUrl: String(nextPost.imageUrl || ''),
+        url: nextPost.slug ? `https://www.dholeraplatform.com/blogs/${nextPost.slug}` : 'https://www.dholeraplatform.com/blogs',
         exclusive: 'true',
       }
     );
