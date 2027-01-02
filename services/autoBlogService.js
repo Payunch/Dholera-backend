@@ -524,8 +524,9 @@ const VERIFIED_CLOUDINARY_POOL = [
 ];
 
 /**
- * Generates up to `count` fresh topic-specific editorial images via Pollinations.ai
- * and uploads them to Cloudinary (falls back to Cloudinary/local pool if unavailable).
+ * Generates up to `count` fresh topic-specific editorial images via Gemini
+ * (or Pollinations when POLLINATIONS_IMAGE_ENABLED=true) and uploads to Cloudinary.
+ * Fast-fails on 429/402 quota errors and falls back cleanly to topic-matched Cloudinary pool.
  */
 async function generateAiImagesToCloudinary(blogTitle, count = 3) {
   const { cloudinary } = require('./cloudinary');
@@ -556,20 +557,56 @@ async function generateAiImagesToCloudinary(blogTitle, count = 3) {
       stream.end(buf);
     });
 
-  for (let i = 0; i < prompts.length; i++) {
-    try {
-      const pollUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompts[i])}?width=1024&height=576&nologo=true&seed=${ts + i}`;
-      const resp = await axios.get(pollUrl, {
-        responseType: 'arraybuffer',
-        timeout: 35000
-      });
-      const buf = Buffer.from(resp.data);
-      if (buf.length >= 4096) {
-        const url = await uploadBufToCloudinary(buf, i);
-        if (url) uploaded.push(url);
+  // 1. Try Gemini image generation if key exists (fast-fail on 429 quota)
+  const geminiKey = [process.env.GEMINI_API_KEY_2, process.env.GEMINI_API_KEY, process.env.GEMINI_API_KEY_free]
+    .map(k => String(k || '').trim())
+    .find(Boolean);
+  if (geminiKey) {
+    for (let i = 0; i < prompts.length; i++) {
+      try {
+        const resp = await axios.post(
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent?key=${geminiKey}`,
+          {
+            contents: [{ parts: [{ text: prompts[i] }] }],
+            generationConfig: { responseModalities: ['IMAGE', 'TEXT'] }
+          },
+          { timeout: 25000 }
+        );
+        const parts = resp.data?.candidates?.[0]?.content?.parts || [];
+        const imgPart = parts.find(p => p.inlineData?.data);
+        if (imgPart?.inlineData?.data) {
+          const buf = Buffer.from(imgPart.inlineData.data, 'base64');
+          if (buf.length >= 4096) {
+            const url = await uploadBufToCloudinary(buf, i);
+            if (url) uploaded.push(url);
+          }
+        }
+      } catch (err) {
+        const status = err.response?.status;
+        console.warn(`[AutoBlog] Gemini image ${i + 1} skipped (${status || err.message})`);
+        if (status === 429 || status === 402 || status === 403) break;
       }
-    } catch (err) {
-      console.warn(`[AutoBlog] Pollinations->Cloudinary image ${i + 1} skipped:`, err.message);
+    }
+  }
+
+  // 2. Optional Pollinations fallback only when explicitly enabled
+  if (uploaded.length < count && String(process.env.POLLINATIONS_IMAGE_ENABLED || 'false') === 'true') {
+    for (let i = uploaded.length; i < prompts.length; i++) {
+      try {
+        const pollUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompts[i])}?width=1024&height=576&nologo=true&seed=${ts + i}`;
+        const resp = await axios.get(pollUrl, {
+          responseType: 'arraybuffer',
+          timeout: 25000
+        });
+        const buf = Buffer.from(resp.data);
+        if (buf.length >= 4096) {
+          const url = await uploadBufToCloudinary(buf, i);
+          if (url) uploaded.push(url);
+        }
+      } catch (err) {
+        console.warn(`[AutoBlog] Pollinations->Cloudinary image ${i + 1} skipped:`, err.message);
+        break;
+      }
     }
   }
   return uploaded;
