@@ -97,7 +97,7 @@ async function callOpenAICompat(endpoint, apiKey, model, prompt, { maxTokens = 1
   return content;
 }
 
-async function callAgyCli(prompt, { timeoutMs = 120000 } = {}) {
+async function callAgyCli(prompt, { timeoutMs = 240000 } = {}) {
   const agyBin = fs.existsSync('/home/opc/.local/bin/agy') ? '/home/opc/.local/bin/agy' : 'agy';
   const env = { ...process.env };
   delete env.GEMINI_API_KEY;
@@ -431,7 +431,7 @@ Target Audience: Serious real estate investors, industrial developers, global co
 
 MANDATORY EDITORIAL & 18-RULE SEO PROTOCOL (Zero Tolerance for Policy Violations):
 1. **People-First Quality:** Explain what happened, confirmed infrastructure milestones, TP1–TP6 investment context, and buyer verification steps.
-2. **Strict Anti-Promotional Policy:** NEVER make exaggerated or prohibited claims like 'guaranteed returns', '100% profit', 'goldmine', 'risk-free', or 'double your money'. Use compliant phrasing such as 'projected capital appreciation' or 'infrastructure-driven growth'.
+2. **Strict Anti-Promotional Policy:** NEVER make exaggerated or prohibited claims like 'guaranteed returns', '100% profit', 'goldmine', 'risk-free', 'no risk', 'assured', or 'double your money' (even in legal checklists — write 'reduces title dispute risk' or 'verified documentation' instead). Use compliant phrasing such as 'projected capital appreciation' or 'infrastructure-driven growth'.
 3. **No Fabrication:** Rely strictly on verified facts about Dholera SIR, DSIRDA, Gujarat Industrial Policy, and DMIC.
 4. **Single-Phrase Focus Keyword & High-CTR 2027 Headline:** Choose ONE cohesive focusKeyword phrase with NO commas (e.g., "Dholera Airport 2027" or "Dholera TP1 Plot Rates 2027"). Always frame the current year as **2027** (never 2026 in new titles). Make title_en and seoTitle (45–65 chars) buyer-compelling with a concrete hook (e.g., ₹ price range, crore figure, TP1–TP6 zone, or buyer checklist/trap). Place focusKeyword in the opening paragraph (first 100 words), at least one <h2> heading, seoTitle, seoDescription, slug, and imageAltText, maintaining 0.5%–1.8% natural keyword density.
 5. **Source Attribution & Authority Links:** Attribute the source in the first paragraph linking to: ${effectiveSourceUrl}. Also include **strictly 1 to 3** (never more than 4 total) official authority external links (e.g. https://dholera.gujarat.gov.in, https://anyror.gujarat.gov.in, or https://www.nicdc.in) with rel="noopener noreferrer".
