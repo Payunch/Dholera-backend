@@ -688,9 +688,37 @@ async function selectImagesForBlog(blogTitle, count = 3) {
           'diwali', 'bestu-varsh', 'chopda-pujan', 'holi', 'navratri',
           'labh-pacham', 'choth', 'festive', '2bhk-interior', 'backend-connect-test'
         ];
-        const titleKeywords = titleLower
+        const IMAGE_SYNONYMS = {
+          hospitality: ['hotel', 'township', 'villa', 'urban-core', 'office', 'family', 'residential'],
+          hotel: ['hotel', 'township', 'villa', 'urban-core', 'office'],
+          housing: ['villa', 'township', 'residential', 'urban-core', 'family'],
+          airport: ['airport', 'aerocity', 'runway', 'cargo', 'navagam'],
+          aviation: ['airport', 'aerocity', 'runway', 'cargo', 'navagam'],
+          semiconductor: ['tata', 'fab', 'tp2', 'industrial', 'cleanroom'],
+          command: ['abcd', 'urban-core', 'smart-road', 'command'],
+          solar: ['solar', 'bess', 'grid'],
+          water: ['desalination', 'swro', 'scada', 'water'],
+          desalination: ['desalination', 'swro', 'scada', 'water'],
+          logistics: ['logistics', 'freight', 'rail', 'expressway', 'corridor', 'mmlh'],
+          expressway: ['expressway', 'corridor', 'toll', 'interchange'],
+          metro: ['metro', 'rail', 'viaduct', 'transit'],
+          plot: ['plot', 'survey', 'deed', 'registry', 'tp1', 'corner', 'investor'],
+          plots: ['plot', 'survey', 'deed', 'registry', 'tp1', 'corner', 'investor'],
+          rates: ['plot', 'survey', 'deed', 'tp1', 'corner', 'valuation'],
+          resale: ['deed', 'registry', 'office', 'investor', 'plot'],
+          registry: ['deed', 'registry', 'legal', 'office', 'survey'],
+          form: ['plot', 'survey', 'deed', 'tp1', 'cadastral'],
+          nri: ['investor', 'office', 'family', 'villa', 'deed']
+        };
+        const rawWords = titleLower
           .split(/[^a-z0-9]+/)
-          .filter(w => w.length >= 4 && !['dholera', '2026', '2027', 'smart', 'city', 'india', 'gujarat', 'guide', 'rates', 'plots'].includes(w));
+          .filter(w => w.length >= 4 && !['dholera', '2026', '2027', 'smart', 'city', 'india', 'gujarat', 'guide'].includes(w));
+        const expandedKeywords = new Set(rawWords);
+        for (const w of rawWords) {
+          const syns = IMAGE_SYNONYMS[w];
+          if (syns) syns.forEach(s => expandedKeywords.add(s));
+        }
+        const titleKeywords = [...expandedKeywords];
 
         const isAllowedImage = (url) => {
           const low = String(url || '').toLowerCase();
@@ -1118,6 +1146,44 @@ async function dispatchSlotPushNotification(newUpdate, slot) {
   }
 }
 
+const CLUSTER_KEYWORDS = {
+  airport: ['airport', 'navagam', 'cargo', 'aerocity', 'aviation', 'runway'],
+  solar: ['solar', '4,400', '4400'],
+  semiconductor: ['semiconductor', 'tata', 'fab', 'cleanroom'],
+  metro: ['metro', 'rapid rail', 'viaduct'],
+  water: ['desalination', '100 mld', 'swro'],
+  logistics: ['logistics', 'mmlh', 'freight'],
+  ev_battery: ['ev ', 'battery', 'giga-factory'],
+  green_hydrogen: ['hydrogen', 'electrolyzer'],
+  data_center: ['data center', 'hyperscale', 'tier-4'],
+  defense: ['defense', 'aerospace', 'uav', 'mro'],
+  command_center: ['command center', 'abcd', 'scada', 'iot'],
+  riverfront: ['riverfront', 'canal', 'villa'],
+  tp1_rates: ['tp1', 'ambli', 'kadipur', 'bhadiyad'],
+  legal_7_12: ['7/12', 'anyror', 'registry'],
+  form_f: ['form f', 'allotment', 'op to fp'],
+  expressway_commercial: ['expressway', 'commercial'],
+  resale_liquidity: ['resale', 'liquidity', 'exit'],
+  collector_na_trap: ['raw land', 'collector na', 'traps'],
+  nri_investment: ['nri', 'fema'],
+  tp2_tp3_comparison: ['tp2 vs tp3'],
+  hospitality_hotels: ['hospitality', 'hyatt', 'guest house', 'hotel'],
+  tp4_tp6_longterm: ['tp4', 'tp5', 'tp6']
+};
+
+function detectTopicCluster(title = '') {
+  const low = String(title || '').toLowerCase();
+  for (const [cluster, kws] of Object.entries(CLUSTER_KEYWORDS)) {
+    if (kws.some(k => low.includes(k))) return cluster;
+  }
+  return null;
+}
+
+function isImportantBreakingNews(title = '', snippet = '') {
+  const text = `${title} ${snippet}`;
+  return /\b(?:pm modi|prime minister|chief minister|cabinet|mou|approved|approval|tender|crore|billion|inaugurat|commission|gazette|dsirda|dgca|aai|operational|launch|opens|mandate)\b/i.test(text);
+}
+
 /**
  * Main execution pipeline for an auto-blog slot.
  * When `publishImmediately` is false (20-min pre-generation mode), saves the
@@ -1166,10 +1232,17 @@ async function executeSlotPipeline(slot, triggerSource = 'scheduled', { publishI
           limit: 100
         });
         const existingTitles = recentUpdates.map(u => u.title).filter(Boolean);
+        const recent14Lower = existingTitles.slice(0, 14).map(t => t.toLowerCase());
 
         for (let i = 0; i < Math.min(AUTO_BLOG_MAX_CANDIDATES, feed.items.length); i++) {
           const item = feed.items[i];
           if (!isNearDuplicateTitle(item.title, existingTitles)) {
+            const rssCluster = detectTopicCluster(item.title);
+            const clusterUsedRecently = rssCluster && recent14Lower.some(rt => (CLUSTER_KEYWORDS[rssCluster] || []).some(k => rt.includes(k)));
+            if (clusterUsedRecently && !isImportantBreakingNews(item.title, item.contentSnippet || item.content)) {
+              console.log(`[AutoBlog] Skipping routine RSS repeat in recent cluster (${rssCluster}): "${item.title}"`);
+              continue;
+            }
             const verification = await verifyNewsWithGemini(item.title, item.contentSnippet || item.content);
             if (verification.verified) {
               candidateTitle = item.title;
@@ -1195,40 +1268,15 @@ async function executeSlotPipeline(slot, triggerSource = 'scheduled', { publishI
       const existingTitles = recentUpdates.map(u => String(u.title || '')).filter(Boolean);
       const recent14Lower = existingTitles.slice(0, 14).map(t => t.toLowerCase());
 
-      const clusterKeywords = {
-        airport: ['airport', 'navagam', 'cargo', 'aerocity'],
-        solar: ['solar', '4,400', '4400'],
-        semiconductor: ['semiconductor', 'tata', 'fab', 'cleanroom'],
-        metro: ['metro', 'rapid rail', 'viaduct'],
-        water: ['desalination', '100 mld', 'swro'],
-        logistics: ['logistics', 'mmlh', 'freight'],
-        ev_battery: ['ev ', 'battery', 'giga-factory'],
-        green_hydrogen: ['hydrogen', 'electrolyzer'],
-        data_center: ['data center', 'hyperscale', 'tier-4'],
-        defense: ['defense', 'aerospace', 'uav', 'mro'],
-        command_center: ['command center', 'abcd', 'scada', 'iot'],
-        riverfront: ['riverfront', 'canal', 'villa'],
-        tp1_rates: ['tp1', 'ambli', 'kadipur', 'bhadiyad'],
-        legal_7_12: ['7/12', 'anyror', 'registry'],
-        form_f: ['form f', 'allotment', 'op to fp'],
-        expressway_commercial: ['expressway', 'commercial'],
-        resale_liquidity: ['resale', 'liquidity', 'exit'],
-        collector_na_trap: ['raw land', 'collector na', 'traps'],
-        nri_investment: ['nri', 'fema'],
-        tp2_tp3_comparison: ['tp2 vs tp3'],
-        hospitality_hotels: ['hospitality', 'hyatt', 'guest house'],
-        tp4_tp6_longterm: ['tp4', 'tp5', 'tp6']
-      };
-
       const availableTopics = CURATED_TOPICS.filter(t => {
         if (isNearDuplicateTitle(t.title, existingTitles)) return false;
-        const kws = clusterKeywords[t.cluster] || [];
+        const kws = CLUSTER_KEYWORDS[t.cluster] || [];
         return !recent14Lower.some(rt => kws.some(k => rt.includes(k)));
       });
 
       const pool = availableTopics.length > 0
         ? availableTopics
-        : CURATED_TOPICS.filter(t => !recent14Lower.slice(0, 5).some(rt => (clusterKeywords[t.cluster] || []).some(k => rt.includes(k))));
+        : CURATED_TOPICS.filter(t => !recent14Lower.slice(0, 5).some(rt => (CLUSTER_KEYWORDS[t.cluster] || []).some(k => rt.includes(k))));
       const finalPool = pool.length > 0 ? pool : CURATED_TOPICS;
       const selectedTopic = finalPool[Math.floor(Math.random() * finalPool.length)];
 
