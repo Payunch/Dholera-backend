@@ -278,84 +278,136 @@ Respond with exactly one word and no punctuation: YES if all three checks pass; 
  */
 const CURATED_TOPICS = [
   {
-    title: "Dholera International Airport Cargo Terminal Flight Calibration 2026",
-    content: "Dholera International Airport at Navagam achieves dual-runway flight calibration trials with heavy cargo terminal integration, unlocking airside access for global exporters.",
-    sourceUrl: "https://www.dholeraplatform.com/infrastructure"
+    cluster: "airport",
+    title: "Dholera International Airport 2027 Opening: Navagam Cargo & Plot Rates",
+    content: "Dholera International Airport at Navagam progresses toward 2027 commercial and cargo operations, driving buyer demand across TP1, TP2, and Navagam Aerocity corridors.",
+    sourceUrl: "https://www.dholeraplatform.com/airport"
   },
   {
-    title: "Dholera Solar Park 4,400 MW Phase-3 Smart Grid Synchronization",
-    content: "The 4,400 MW Dholera Ultra Mega Solar Park synchronizes heavy 400kV gas-insulated substations to deliver dedicated clean green energy directly to industrial activation sectors.",
+    cluster: "solar",
+    title: "Dholera 4,400 MW Solar Park 2027: Clean Power & Industrial Plot Demand",
+    content: "The 4,400 MW Dholera Ultra Mega Solar Park delivers 400kV grid power to industrial activation sectors, lowering operating costs for semiconductor and EV plants.",
     sourceUrl: "https://www.dholeraplatform.com/smart-city"
   },
   {
-    title: "Dholera Semiconductor Cleanrooms: Ultra-Pure Water & Gas Pipeline Integration",
-    content: "Tata Electronics and partner semiconductor packaging facilities receive dedicated ultra-pure water pipelines and cryogenic industrial gas manifolds across TP2 high-tech corridors.",
+    cluster: "semiconductor",
+    title: "Tata ₹91,526 Cr Semiconductor Fab 2027: TP2 Plot Rates & Rental Yield",
+    content: "Tata Electronics and partner semiconductor facilities in TP2 Activation Area receive ultra-pure water and gas lines, lifting residential and commercial plot demand nearby.",
     sourceUrl: "https://www.dholeraplatform.com/infrastructure"
   },
   {
-    title: "Ahmedabad-Dholera Semi-High Speed Metro Rail TP1 Elevated Viaducts",
-    content: "Construction on elevated metro stations and viaducts along the expressway median progresses rapidly, connecting Ahmedabad to Dholera SIR Central Business District in under 45 minutes.",
+    cluster: "metro",
+    title: "Ahmedabad–Dholera Rapid Rail & Metro 2027: 45-Min Commute & TP1 Impact",
+    content: "Elevated transit viaducts along the expressway median connect Ahmedabad to Dholera SIR Central Business District in under 45 minutes, boosting daily-commute plot appeal.",
     sourceUrl: "https://www.dholeraplatform.com/smart-city"
   },
   {
-    title: "Dholera 100 MLD Desalination Seawater Reverse Osmosis Distribution Network",
-    content: "Dholera's marine SWRO desalination plant activates subterranean potable transmission lines to guarantee uninterrupted industrial water supplies across heavy manufacturing zones.",
+    cluster: "water",
+    title: "Dholera 100 MLD Desalination & Water Grid 2027: Activation Zone Readiness",
+    content: "Dholera's marine SWRO desalination plant and subterranean potable water network guarantee 24x7 industrial and residential water supply across TP1 and TP2.",
     sourceUrl: "https://www.dholeraplatform.com/infrastructure"
   },
   {
-    title: "Dholera Multi-Modal Logistics Hub (MMLH) Dedicated Freight Rail Terminal",
-    content: "Direct broad-gauge freight rail connectivity and inland container depots at Dholera Logistics Hub streamline containerized cargo movement to Pipavav, Mundra, and Kandla maritime ports.",
+    cluster: "logistics",
+    title: "Dholera Multi-Modal Logistics Hub 2027: Freight Rail & Warehouse ROI",
+    content: "Dedicated broad-gauge freight rail and inland container depots link Dholera SIR to Pipavav, Mundra, and Kandla ports for industrial and commercial investors.",
     sourceUrl: "https://www.dholeraplatform.com/tp-maps"
   },
   {
-    title: "Dholera EV Industrial Cluster: Lithium Battery Giga-Factory Infrastructure",
-    content: "Town Planning Scheme 2 hosts next-generation electric vehicle and battery manufacturing clusters with pre-laid subterranean power conduits and heavy commercial vehicle access.",
+    cluster: "ev_battery",
+    title: "Dholera EV & Battery Cluster 2027: TP2 Giga-Factory & Supplier Plots",
+    content: "Town Planning Scheme 2 hosts electric vehicle and lithium battery manufacturing zones with heavy power conduits and direct expressway commercial access.",
     sourceUrl: "https://www.dholeraplatform.com/investment-guide"
   },
   {
-    title: "Dholera Green Hydrogen Production Enclave & Solar-Powered Electrolyzers",
-    content: "Clean-tech mega campus in TP2 combines 4,400 MW solar park output with pure desalinated water to manufacture zero-carbon green hydrogen and green ammonia for industrial fleets.",
+    cluster: "green_hydrogen",
+    title: "Dholera Green Hydrogen Hub 2027: Solar Electrolyzers & Export Corridor",
+    content: "Clean-tech campuses in TP2 combine 4,400 MW solar output with desalinated water to produce green hydrogen and ammonia for industrial fleets.",
     sourceUrl: "https://www.dholeraplatform.com/infrastructure"
   },
   {
-    title: "Dholera Hyperscale Data Center Park: Subsea Cable Landing & Tier-4 Cloud",
-    content: "Global technology conglomerates establish hyperscale data center facilities in TP1, leveraging round-the-clock green solar energy and advanced cooling water utility networks.",
+    cluster: "data_center",
+    title: "Dholera Hyperscale Data Center Park 2027: Tier-4 Cloud & TP1 Demand",
+    content: "Hyperscale data center campuses in TP1 leverage round-the-clock green energy and cooling infrastructure, creating sustained housing demand for tech staff.",
     sourceUrl: "https://www.dholeraplatform.com/smart-city"
   },
   {
-    title: "Dholera Defense Aerospace Hub 2026: Aviation MRO & Tactical UAV Assembly",
-    content: "Adjoining Dholera Airport, 1,200 acres in TP4 support aircraft maintenance, repair, and overhaul hangars, avionics testing cleanrooms, and indigenous defense UAV production.",
+    cluster: "defense",
+    title: "Dholera Defense & Aerospace Hub 2027: 1,200-Acre TP4 MRO & UAV Zone",
+    content: "Adjoining Dholera Airport, 1,200 acres in TP4 support aircraft MRO hangars, avionics testing cleanrooms, and defense UAV manufacturing.",
     sourceUrl: "https://www.dholeraplatform.com/tp-maps"
   },
   {
-    title: "Dholera ABCD Administrative Smart Command Center IoT Urban Operations",
-    content: "The LEED Gold-certified ABCD Command Building integrates SCADA sensors, smart traffic signals, water pressure telemetry, and city-wide automated security infrastructure.",
+    cluster: "command_center",
+    title: "Dholera ABCD Command Center 2027: SCADA Utilities & Plug-and-Play Plots",
+    content: "The LEED Gold ABCD Command Building runs SCADA power, water, and traffic telemetry across Activation Area plug-and-play Collector NA plots.",
     sourceUrl: "https://www.dholeraplatform.com/smart-city"
   },
   {
-    title: "Dholera Smart Riverfront Canal & TP1 Waterfront Boulevard Landscaping",
-    content: "The 15-kilometer central canal and storm water balancing reservoirs in TP1 transform into a world-class waterfront promenade featuring cycling tracks, gardens, and civic plazas.",
+    cluster: "riverfront",
+    title: "Dholera 15-Km Riverfront & TP1 Villa Plots 2027: Lifestyle & Price Guide",
+    content: "Dholera's 15-km central canal and waterfront promenade in TP1 anchor premium residential villa townships with ready storm-water drainage and roads.",
     sourceUrl: "https://www.dholeraplatform.com/investment-guide"
   },
   {
-    title: "Dholera TP1 NA Plots Rates 2026: Ambli, Kadipur & Bhadiyad Price Guide",
-    content: "Comprehensive buyer breakdown of Dholera TP1 Collector NA residential plot rates across Ambli, Kadipur, and Bhadiyad, comparing road widths, Final Plot demarcation, and resale readiness.",
+    cluster: "tp1_rates",
+    title: "Dholera TP1 NA Plot Rates 2027: ₹5,000–₹11,500/Sq.Yd Village Guide",
+    content: "Buyer breakdown of Dholera TP1 Collector NA residential plot rates across Ambli, Kadipur, and Bhadiyad, comparing 18m–55m roads and Final Plot demarcation.",
     sourceUrl: "https://www.dholeraplatform.com/tp-maps"
   },
   {
-    title: "Dholera Plot Registry Legal Check: AnyROR 7/12, 8A & 30-Year Title Guide",
-    content: "Step-by-step legal verification guide for Dholera land buyers covering live AnyROR e-Dhara 7/12 extracts, 8A records, Collector NA orders, and non-encumbrance title checks before token payment.",
+    cluster: "legal_7_12",
+    title: "Dholera Plot Registry 2027: AnyROR 7/12, 8A & Collector NA Checklist",
+    content: "Step-by-step legal verification guide for Dholera buyers covering AnyROR 7/12 extracts, 8A khata, Collector NA orders, and 30-year title search before token payment.",
     sourceUrl: "https://www.dholeraplatform.com/investment-guide"
   },
   {
-    title: "Dholera Smart City Form F Allotment: OP to FP Verification for Plot Buyers",
-    content: "How Town Planning Form F redistribution statements confirm Original Plot to Final Plot mapping, statutory TP deductions, and DSIRDA zoning before purchasing residential or commercial land.",
+    cluster: "form_f",
+    title: "Dholera Form F Allotment 2027: OP to FP Deduction & Verification Guide",
+    content: "How Town Planning Form F statements verify Original Plot to Final Plot mapping, 40%–50% TP deductions, and DSIRDA zoning before signing a sale deed.",
     sourceUrl: "https://www.dholeraplatform.com/tp-maps"
   },
   {
-    title: "Ahmedabad Dholera Expressway Commercial Plots: TP2 & Retail Node Rates",
-    content: "Evaluating commercial and mixed-use plots along the 109-km Ahmedabad-Dholera Expressway and TP2 Activation corridor for retail showrooms, corporate offices, and logistics support.",
+    cluster: "expressway_commercial",
+    title: "Ahmedabad–Dholera Expressway Commercial Plots 2027: TP2 Retail Rates",
+    content: "Evaluating commercial and mixed-use plots along the 109-km Ahmedabad–Dholera Expressway and TP2 Activation corridor for retail, hotels, and offices.",
     sourceUrl: "https://www.dholeraplatform.com/navagam_project"
+  },
+  {
+    cluster: "resale_liquidity",
+    title: "Dholera Plot Resale & Exit Liquidity 2027: TP1 vs TP2 vs Outer Villages",
+    content: "Practical guide to Dholera plot resale timelines, stamp duty, buyer financing, and why Collector NA Final Plots in TP1–TP2 exit faster than raw agricultural land.",
+    sourceUrl: "https://www.dholeraplatform.com/investment-guide"
+  },
+  {
+    cluster: "collector_na_trap",
+    title: "Dholera Raw Land vs Collector NA Plots 2027: Avoid These 5 Buyer Traps",
+    content: "Comparing DSIRDA-approved Collector NA Final Plots against unapproved agricultural or green-zone plots in Dholera SIR to protect capital and registry rights.",
+    sourceUrl: "https://www.dholeraplatform.com/pdf"
+  },
+  {
+    cluster: "nri_investment",
+    title: "NRI Guide to Buying Dholera SIR Plots 2027: FEMA, POA & Title Safety",
+    content: "How NRI investors in the US, UK, UAE, and Canada verify Dholera Collector NA plots remotely, execute NRE/NRO payments, and register sale deeds safely.",
+    sourceUrl: "https://www.dholeraplatform.com/investment-guide"
+  },
+  {
+    cluster: "tp2_tp3_comparison",
+    title: "Dholera TP2 vs TP3 Plots 2027: Price, Possession & Appreciation Guide",
+    content: "Side-by-side comparison of Dholera TP2 (semiconductor and activation hub) versus TP3 (emerging residential and logistics zone) for 3–7 year investors.",
+    sourceUrl: "https://www.dholeraplatform.com/tp-maps"
+  },
+  {
+    cluster: "hospitality_hotels",
+    title: "Dholera Hospitality & Corporate Housing 2027: Hyatt, Guest Houses & ROI",
+    content: "New business hotels, executive guest houses, and serviced apartments near Dholera Activation Area cater to semiconductor engineers and international delegations.",
+    sourceUrl: "https://www.dholeraplatform.com/projects"
+  },
+  {
+    cluster: "tp4_tp6_longterm",
+    title: "Dholera TP4, TP5 & TP6 Plots 2027: Entry Rates & 10-Year Horizon",
+    content: "Analyzing lower-ticket entry plots in TP4, TP5, and TP6 near the Airport and Coastal Highway, including road status, zoning, and realistic holding timelines.",
+    sourceUrl: "https://www.dholeraplatform.com/tp-maps"
   }
 ];
 
@@ -381,7 +433,7 @@ MANDATORY EDITORIAL & 18-RULE SEO PROTOCOL (Zero Tolerance for Policy Violations
 1. **People-First Quality:** Explain what happened, confirmed infrastructure milestones, TP1–TP6 investment context, and buyer verification steps.
 2. **Strict Anti-Promotional Policy:** NEVER make exaggerated or prohibited claims like 'guaranteed returns', '100% profit', 'goldmine', 'risk-free', or 'double your money'. Use compliant phrasing such as 'projected capital appreciation' or 'infrastructure-driven growth'.
 3. **No Fabrication:** Rely strictly on verified facts about Dholera SIR, DSIRDA, Gujarat Industrial Policy, and DMIC.
-4. **Single-Phrase Focus Keyword:** Choose ONE cohesive focusKeyword phrase with NO commas (e.g., "Dholera Airport 2026" or "Dholera Logistics Hub 2026"). Place it in the opening paragraph (first 100 words), at least one <h2> heading, seoTitle, seoDescription, slug, and imageAltText, maintaining 0.5%–1.8% natural keyword density.
+4. **Single-Phrase Focus Keyword & High-CTR 2027 Headline:** Choose ONE cohesive focusKeyword phrase with NO commas (e.g., "Dholera Airport 2027" or "Dholera TP1 Plot Rates 2027"). Always frame the current year as **2027** (never 2026 in new titles). Make title_en and seoTitle (45–65 chars) buyer-compelling with a concrete hook (e.g., ₹ price range, crore figure, TP1–TP6 zone, or buyer checklist/trap). Place focusKeyword in the opening paragraph (first 100 words), at least one <h2> heading, seoTitle, seoDescription, slug, and imageAltText, maintaining 0.5%–1.8% natural keyword density.
 5. **Source Attribution & Authority Links:** Attribute the source in the first paragraph linking to: ${effectiveSourceUrl}. Also include **strictly 1 to 3** (never more than 4 total) official authority external links (e.g. https://dholera.gujarat.gov.in, https://anyror.gujarat.gov.in, or https://www.nicdc.in) with rel="noopener noreferrer".
 6. **GEO + High-CTR Structure (2,550 to 3,000 Words):** Write an authoritative, deep-dive pillar article of **2,550 to 3,000 words** in English (content) targeting **100/100 SEO + GEO AI citation**:
    - Engaging opening paragraph (<p class="lead">...</p>) containing focusKeyword and named entities (DSIRDA, DICDL, Tata Electronics, Navagam International Airport, Ahmedabad–Dholera Expressway, TP1–TP6) within the first 100 words.
@@ -595,15 +647,17 @@ async function selectImagesForBlog(blogTitle, count = 3) {
           max_results: 100
         });
         const titleLower = String(blogTitle || '').toLowerCase();
-        const festivalTerms = ['diwali', 'bestu-varsh', 'chopda-pujan', 'holi', 'navratri', 'labh-pacham'];
+        const blockedTerms = [
+          'diwali', 'bestu-varsh', 'chopda-pujan', 'holi', 'navratri',
+          'labh-pacham', 'choth', 'festive', '2bhk-interior', 'backend-connect-test'
+        ];
         const titleKeywords = titleLower
           .split(/[^a-z0-9]+/)
-          .filter(w => w.length >= 4 && !['dholera', '2026', '2027', 'smart', 'city', 'india', 'gujarat', 'guide'].includes(w));
+          .filter(w => w.length >= 4 && !['dholera', '2026', '2027', 'smart', 'city', 'india', 'gujarat', 'guide', 'rates', 'plots'].includes(w));
 
         const isAllowedImage = (url) => {
-          const low = url.toLowerCase();
-          if (/backend-connect-test/i.test(low)) return false;
-          return !festivalTerms.some(term => low.includes(term) && !titleLower.includes(term.replace('-', ' ')));
+          const low = String(url || '').toLowerCase();
+          return !blockedTerms.some(term => low.includes(term) && !titleLower.includes(term.replace('-', ' ')));
         };
 
         const topicScore = (url) => {
@@ -643,6 +697,27 @@ async function selectImagesForBlog(blogTitle, count = 3) {
 async function generateImageForBlog(blogTitle) {
   const imgs = await selectImagesForBlog(blogTitle, 1);
   return imgs[0] || null;
+}
+
+function injectConversionCtas(html, title) {
+  if (!html) return html;
+  if (/wa\.me\/918200448270/i.test(html)) return html;
+
+  const cleanTitle = String(title || 'Dholera SIR Plot Guide').replace(/["<>]/g, '').slice(0, 90);
+  const waText = encodeURIComponent(`Hi DholeraPlatform Team, I read "${cleanTitle}" and want the verified TP1-TP6 Collector NA plot rate sheet & site visit details.`);
+  const waUrl = `https://wa.me/918200448270?text=${waText}`;
+
+  const ctaBox = `\n<div class="my-7 p-5 rounded-2xl border border-emerald-200 bg-emerald-50/70 text-slate-800">\n` +
+    `<p class="text-sm font-bold text-emerald-900 mb-1">📲 Get Verified TP1–TP6 Collector NA Rate Sheet &amp; Form F Checklist</p>\n` +
+    `<p class="text-sm text-slate-700 mb-3">Compare live village-wise plot rates, verify AnyROR 7/12 extracts, or book a guided weekend site visit in Dholera SIR.</p>\n` +
+    `<p class="text-sm mb-0"><a href="${waUrl}" target="_blank" rel="noopener noreferrer" class="font-bold text-emerald-700 underline">→ Chat on WhatsApp (+91 82004 48270)</a> &nbsp;|&nbsp; <a href="/tp-maps" class="font-semibold underline">→ Explore TP1–TP6 Maps</a> &nbsp;|&nbsp; <a href="/pdf" class="font-semibold underline">→ Download Official PDFs</a></p>\n` +
+    `</div>\n`;
+
+  const faqIdx = html.search(/<h2[^>]*>\s*(?:Frequently Asked|FAQ)/i);
+  if (faqIdx !== -1) {
+    return html.slice(0, faqIdx) + ctaBox + html.slice(faqIdx);
+  }
+  return html + ctaBox;
 }
 
 function injectInlineFigures(html, images, title, altBase) {
@@ -1073,23 +1148,57 @@ async function executeSlotPipeline(slot, triggerSource = 'scheduled', { publishI
       console.warn('[AutoBlog] RSS fetch error (will use curated topic):', rssErr.message);
     }
 
-    // Step 2: Fallback to Curated 2026 Dholera Infrastructure Topics if no fresh RSS news
+    // Step 2: Fallback to Curated 2027 Dholera Infrastructure & Buyer Topics (anti-cannibalization)
     if (!candidateTitle) {
       const recentUpdates = await Update.findAll({
         attributes: ['title'],
         order: [['createdAt', 'DESC']],
-        limit: 100
+        limit: 40
       });
-      const existingTitles = recentUpdates.map(u => u.title).filter(Boolean);
+      const existingTitles = recentUpdates.map(u => String(u.title || '')).filter(Boolean);
+      const recent14Lower = existingTitles.slice(0, 14).map(t => t.toLowerCase());
 
-      const availableTopics = CURATED_TOPICS.filter(t => !isNearDuplicateTitle(t.title, existingTitles));
-      const pool = availableTopics.length > 0 ? availableTopics : CURATED_TOPICS;
-      const selectedTopic = pool[Math.floor(Math.random() * pool.length)];
+      const clusterKeywords = {
+        airport: ['airport', 'navagam', 'cargo', 'aerocity'],
+        solar: ['solar', '4,400', '4400'],
+        semiconductor: ['semiconductor', 'tata', 'fab', 'cleanroom'],
+        metro: ['metro', 'rapid rail', 'viaduct'],
+        water: ['desalination', '100 mld', 'swro'],
+        logistics: ['logistics', 'mmlh', 'freight'],
+        ev_battery: ['ev ', 'battery', 'giga-factory'],
+        green_hydrogen: ['hydrogen', 'electrolyzer'],
+        data_center: ['data center', 'hyperscale', 'tier-4'],
+        defense: ['defense', 'aerospace', 'uav', 'mro'],
+        command_center: ['command center', 'abcd', 'scada', 'iot'],
+        riverfront: ['riverfront', 'canal', 'villa'],
+        tp1_rates: ['tp1', 'ambli', 'kadipur', 'bhadiyad'],
+        legal_7_12: ['7/12', 'anyror', 'registry'],
+        form_f: ['form f', 'allotment', 'op to fp'],
+        expressway_commercial: ['expressway', 'commercial'],
+        resale_liquidity: ['resale', 'liquidity', 'exit'],
+        collector_na_trap: ['raw land', 'collector na', 'traps'],
+        nri_investment: ['nri', 'fema'],
+        tp2_tp3_comparison: ['tp2 vs tp3'],
+        hospitality_hotels: ['hospitality', 'hyatt', 'guest house'],
+        tp4_tp6_longterm: ['tp4', 'tp5', 'tp6']
+      };
+
+      const availableTopics = CURATED_TOPICS.filter(t => {
+        if (isNearDuplicateTitle(t.title, existingTitles)) return false;
+        const kws = clusterKeywords[t.cluster] || [];
+        return !recent14Lower.some(rt => kws.some(k => rt.includes(k)));
+      });
+
+      const pool = availableTopics.length > 0
+        ? availableTopics
+        : CURATED_TOPICS.filter(t => !recent14Lower.slice(0, 5).some(rt => (clusterKeywords[t.cluster] || []).some(k => rt.includes(k))));
+      const finalPool = pool.length > 0 ? pool : CURATED_TOPICS;
+      const selectedTopic = finalPool[Math.floor(Math.random() * finalPool.length)];
 
       candidateTitle = selectedTopic.title;
       candidateContent = selectedTopic.content;
       candidateSourceUrl = selectedTopic.sourceUrl;
-      console.log(`[AutoBlog] Using curated 2026 infrastructure intelligence: "${candidateTitle}"`);
+      console.log(`[AutoBlog] Using curated 2027 buyer/infrastructure topic (${selectedTopic.cluster}): "${candidateTitle}"`);
     }
 
     // Step 3: Generate the comprehensive blog post with Gemini Free API
@@ -1112,9 +1221,15 @@ async function executeSlotPipeline(slot, triggerSource = 'scheduled', { publishI
     }
     const imageUrl = images[0] || null;
     if (blogData.content_en) {
-      blogData.content_en = injectInlineFigures(blogData.content_en, images, blogData.title_en || candidateTitle, blogData.title_en || candidateTitle);
+      blogData.content_en = injectConversionCtas(
+        injectInlineFigures(blogData.content_en, images, blogData.title_en || candidateTitle, blogData.title_en || candidateTitle),
+        blogData.title_en || candidateTitle
+      );
     } else if (blogData.content) {
-      blogData.content = injectInlineFigures(blogData.content, images, blogData.title || candidateTitle, blogData.title || candidateTitle);
+      blogData.content = injectConversionCtas(
+        injectInlineFigures(blogData.content, images, blogData.title || candidateTitle, blogData.title || candidateTitle),
+        blogData.title || candidateTitle
+      );
     }
 
     const isAppSpotlight = String(slot).startsWith('app_');
@@ -1139,9 +1254,15 @@ async function executeSlotPipeline(slot, triggerSource = 'scheduled', { publishI
       });
       if (retryData) {
         if (retryData.content_en) {
-          retryData.content_en = injectInlineFigures(retryData.content_en, images, retryData.title_en || candidateTitle, retryData.title_en || candidateTitle);
+          retryData.content_en = injectConversionCtas(
+            injectInlineFigures(retryData.content_en, images, retryData.title_en || candidateTitle, retryData.title_en || candidateTitle),
+            retryData.title_en || candidateTitle
+          );
         } else if (retryData.content) {
-          retryData.content = injectInlineFigures(retryData.content, images, retryData.title || candidateTitle, retryData.title || candidateTitle);
+          retryData.content = injectConversionCtas(
+            injectInlineFigures(retryData.content, images, retryData.title || candidateTitle, retryData.title || candidateTitle),
+            retryData.title || candidateTitle
+          );
         }
         prependAppFirstBanner(retryData);
         const retryPrepared = prepareAndAuditAutoBlogPost(retryData, { sourceUrl: candidateSourceUrl, imageUrl });
@@ -1168,9 +1289,15 @@ async function executeSlotPipeline(slot, triggerSource = 'scheduled', { publishI
       });
       if (agyData) {
         if (agyData.content_en) {
-          agyData.content_en = injectInlineFigures(agyData.content_en, images, agyData.title_en || candidateTitle, agyData.title_en || candidateTitle);
+          agyData.content_en = injectConversionCtas(
+            injectInlineFigures(agyData.content_en, images, agyData.title_en || candidateTitle, agyData.title_en || candidateTitle),
+            agyData.title_en || candidateTitle
+          );
         } else if (agyData.content) {
-          agyData.content = injectInlineFigures(agyData.content, images, agyData.title || candidateTitle, agyData.title || candidateTitle);
+          agyData.content = injectConversionCtas(
+            injectInlineFigures(agyData.content, images, agyData.title || candidateTitle, agyData.title || candidateTitle),
+            agyData.title || candidateTitle
+          );
         }
         prependAppFirstBanner(agyData);
         const agyPrepared = prepareAndAuditAutoBlogPost(agyData, { sourceUrl: candidateSourceUrl, imageUrl });
