@@ -25,11 +25,15 @@ const { triggerFrontendRevalidate } = require('./revalidateService');
 
 const parser = new Parser();
 
-// Gemini Free API configuration with fallback models
+// Gemini Free API configuration with verified live models
 const GEMINI_MODELS = [
-  process.env.GEMINI_TEXT_MODEL || 'gemini-3.5-flash',
-  'gemini-3.5-flash-lite',
-  'gemini-3.8-flash'
+  ...(process.env.GEMINI_TEXT_MODEL && !/^(?:gemini-2\.5|gemini-3\.5|gemini-3\.8)/i.test(process.env.GEMINI_TEXT_MODEL)
+    ? [process.env.GEMINI_TEXT_MODEL.trim()]
+    : []),
+  'gemini-3-flash-preview',
+  'gemini-flash-latest',
+  'gemini-3.1-flash-lite-preview',
+  'gemini-flash-lite-latest'
 ];
 
 const AUTO_BLOG_MAX_CANDIDATES = Math.max(1, Math.min(Number(process.env.AUTO_BLOG_MAX_CANDIDATES) || 3, 3));
